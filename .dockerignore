@@ -1,0 +1,63 @@
+# Version control and environment
+.git/
+.github/
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Python caches and build outputs
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.pyright/
+.ruff_cache/
+.coverage
+.coverage*
+htmlcov/
+coverage.xml
+junit.xml
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.log
+tmp/
+temp/
+
+# Private and non-runtime materials
+private/
+prompts/
+docs/internal/
+docs/reference/
+docs/product/*.docx
+*.docx
+agent-control/
+.agent/
+.agents/
+.antigravity/
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+START_HERE.md
+MANIFEST.md
+
+# Local data and generated outputs
+datasets/local/
+datasets/private/
+experiments/output/
+reports/generated/
+*.parquet
+*.feather

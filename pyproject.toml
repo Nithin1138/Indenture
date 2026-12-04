@@ -1,0 +1,102 @@
+[build-system]
+requires = ["hatchling>=1.26,<2.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "indenture"
+version = "0.1.0"
+description = "Deterministic, convention-aware fixed-income valuation and demand-elasticity research engine."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12,<3.15"
+authors = [
+  { name = "Nithin", email = "veeranithin9@gmail.com" },
+]
+keywords = [
+  "fixed-income",
+  "bond-pricing",
+  "financial-engineering",
+  "quantitative-finance",
+  "decimal-arithmetic",
+]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+dependencies = [
+  "pydantic>=2.10,<3.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Nithin1138/Indenture"
+Repository = "https://github.com/Nithin1138/Indenture"
+Issues = "https://github.com/Nithin1138/Indenture/issues"
+
+[project.scripts]
+indenture = "indenture.cli:main"
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.115,<7.0",
+  "mypy>=1.13,<2.0",
+  "pip-audit>=2.7,<3.0",
+  "pytest>=8.3,<10.0",
+  "pytest-cov>=6.0,<8.0",
+  "ruff>=0.8,<1.0",
+  "twine>=7.0,<8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/indenture"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+warn_unused_configs = true
+mypy_path = "src"
+packages = ["indenture"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = [
+  "--strict-markers",
+  "--strict-config",
+  "-ra",
+]
+markers = [
+  "unit: Fast, deterministic unit tests",
+  "integration: End-to-end integration tests",
+  "property: Hypothesis property-based tests",
+  "regression: Governance and regression tests",
+  "external: Tests requiring optional external services (excluded from default runs)",
+]
+
+[tool.coverage.run]
+source = ["indenture"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false

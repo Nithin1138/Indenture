@@ -1,0 +1,68 @@
+name: Release Artifacts
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-verify-release:
+    name: Verify, build, and package release artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: "false"
+
+      - name: Verify lockfile and install dependencies
+        run: |
+          uv lock --check
+          uv sync --locked --all-groups --no-editable
+
+      - name: Run mandatory quality checks
+        run: |
+          uv run --locked --no-editable ruff check src tests
+          uv run --locked --no-editable ruff format --check src tests
+          uv run --locked --no-editable mypy src tests
+          uv run --locked --no-editable pytest -m "not external" --cov=indenture --cov-report=term-missing
+          uv run --locked --no-editable pip-audit
+
+      - name: Build distribution artifacts
+        run: uv build --no-sources
+
+      - name: Verify distribution metadata and wheel installation
+        run: |
+          uv run --locked --no-editable twine check dist/*
+          uv venv /tmp/release-verify-venv --python 3.12
+          uv pip install --python /tmp/release-verify-venv/bin/python dist/*.whl
+          /tmp/release-verify-venv/bin/indenture --version
+          /tmp/release-verify-venv/bin/indenture status
+
+      - name: Generate SHA-256 checksums
+        run: sha256sum dist/*.whl dist/*.tar.gz > dist/SHA256SUMS.txt
+
+      - name: Upload versioned release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: indenture-release-${{ github.ref_name }}
+          path: dist/
+          retention-days: 90

@@ -1,0 +1,59 @@
+.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test test-fast audit build check run docker-build docker-test clean
+
+UV ?= uv
+
+sync:
+	$(UV) sync --locked --all-groups --no-editable
+
+lint:
+	$(UV) run --locked --no-editable ruff check src tests
+
+format:
+	$(UV) run --locked --no-editable ruff format src tests
+
+format-check:
+	$(UV) run --locked --no-editable ruff format --check src tests
+
+typecheck:
+	$(UV) run --locked --no-editable mypy src tests
+
+test-unit:
+	$(UV) run --locked --no-editable pytest tests/unit -m "not external"
+
+test-integration:
+	$(UV) run --locked --no-editable pytest tests/integration -m "not external"
+
+test-property:
+	$(UV) run --locked --no-editable pytest tests/property -m "not external"
+
+test-regression:
+	$(UV) run --locked --no-editable pytest tests/regression -m "not external"
+
+test:
+	$(UV) run --locked --no-editable pytest -m "not external" --cov=indenture --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=junit.xml
+
+test-fast:
+	$(UV) run --locked --no-editable pytest tests/unit tests/regression -m "not external"
+
+audit:
+	$(UV) run --locked --no-editable pip-audit
+
+build:
+	rm -rf dist build
+	$(UV) build --no-sources
+	$(UV) run --locked --no-editable twine check dist/*
+
+check: lint format-check typecheck test build
+
+run:
+	$(UV) run --locked --no-editable indenture status
+
+docker-build:
+	docker build -t indenture:local .
+
+docker-test: docker-build
+	docker run --rm indenture:local
+
+clean:
+	rm -rf .pytest_cache .hypothesis .ruff_cache .mypy_cache dist build htmlcov .coverage coverage.xml junit.xml
+	find . -type d -name "__pycache__" -prune -exec rm -rf {} +

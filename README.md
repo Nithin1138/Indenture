@@ -1,0 +1,190 @@
+# Indenture
+
+**Convention-aware, deterministic bond pricing, verification, and demand-elasticity research engine.**
+
+[![CI](https://github.com/Nithin1138/Indenture/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/ci.yml)
+[![Security](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+> **Project Status:** Initial repository scaffold, packaging, CI/CD, and governance baseline. The financial calculation engine, day-count registry, demand-elasticity estimators, and research pipelines are specified in [`docs/product/PRD.md`](docs/product/PRD.md) and are **planned** for subsequent implementation phases.
+
+---
+
+## Problem Statement
+
+Fixed-income valuation pipelines frequently fail not because basic present-value arithmetic is complex, but because contractual term-sheet conventions—such as day-count variants (`ACT/ACT ICMA` vs. `ACT/ACT ISDA`, `30/360 US` vs. `30E/360`), unadjusted accrual dates versus business-day-adjusted payment dates, coupon stubs, settlement lags, and compounding bases—are silently defaulted, inconsistently interpreted, or hidden inside opaque pricing calls. Furthermore, downstream investor reservation prices and demand elasticity estimates inherit any upstream valuation errors.
+
+**Indenture** addresses this by separating contractual interpretation, market-data validation, schedule compilation, decimal pricing, numerical rounding stability analysis, and demand-elasticity measurement into a deterministic, auditable pipeline:
+
+> *Do not trust a bond price merely because a pricing function returned it: inspect the contractual interpretation, replay the computation, and verify the result independently.*
+
+---
+
+## Product Capabilities
+
+### Implemented (Current Scaffold)
+
+- **Packaged Python 3.12+ distribution** (`indenture`) using `pyproject.toml` and a pinned `uv.lock` lockfile.
+- **Deterministic CLI entrypoint** (`indenture --version`, `indenture status`, `python -m indenture`) reporting package metadata and implementation status without network access.
+- **Production-grade CI, security, and release automation** via GitHub Actions (SHA-pinned third-party actions, least-privilege tokens, Ruff lint/format, `mypy --strict`, pytest suites with coverage, `pip-audit`, Dependabot, and version-tag distribution packaging).
+- **Containerized build definition** (`Dockerfile`) and unified local/CI command runner (`Makefile`).
+
+### Planned (Specified in PRD)
+
+- **Term-sheet compiler & canonical contract** (*Planned*): Strict typed JSON validation rejecting binary floats and hidden material defaults.
+- **Market-data trust gate & immutable snapshots** (*Planned*): `ACCEPT` / `WARN` / `REJECT` validation for staleness, duplicates, currency mismatches, and missing quotes.
+- **Convention registry, calendars & schedule engine** (*Planned*): Six explicit day-count conventions (`30_360_US_NASD`, `30E_360_EURO`, `ACT_360`, `ACT_365F`, `ACT_ACT_ISDA`, `ACT_ACT_ICMA`), versioned business-day calendars, and short/long stub handling.
+- **Decimal pricing kernel, yield solver & risk analytics** (*Planned*): Fixed-rate bullet and zero-coupon valuation, safeguarded Newton/bisection yield solver, Macaulay/modified duration, convexity, and DV01/PV01.
+- **Demand elasticity analytics** (*Planned*): Strictly separated `OBSERVED` (arc and diagnostic multi-point) and `SIMULATED_ORDERBOOK` (yield-limit reservation price mapping and stepwise cumulative demand) modes.
+- **Adaptive Rounding Stability Certificate (ARSC)** (*Planned*): Interval arithmetic with outward rounding to test whether computed prices map uniquely to a configured quote tick.
+- **Canonical receipts & deterministic replay** (*Planned*): Canonical JSON serialization, SHA-256 calculation payload digests, and version-aware replay verification.
+- **Convention-to-Demand (C2D) research experiments & ablations** (*Planned*): Controlled perturbation experiments with fixed seeds and independent reference vectors.
+
+---
+
+## Architecture Overview
+
+Indenture follows a **modular monolith** design with a pure, side-effect-free financial domain kernel decoupled from I/O adapters and experimental runners:
+
+```text
+Term Sheet / Market Snapshot JSON
+        │
+        ▼
+┌───────────────────────────────┐
+│  Schema & Validation Adapter  │  (Pydantic boundary models; rejects floats/NaN)
+└───────────────┬───────────────┘
+                ▼
+┌───────────────────────────────┐
+│ Canonical Contract & Snapshot │  (Immutable domain models + provenance)
+└───────────────┬───────────────┘
+                ▼
+┌───────────────────────────────┐
+│  Conventions, Schedule & CF   │  (Day counts, calendars, stubs, cash-flow ledger)
+└───────────────┬───────────────┘
+                ▼
+┌───────────────────────────────┐
+│   Decimal Valuation & ARSC    │  (Periodic yield pricing, solver, risk, intervals)
+└───────┬───────────────┬───────┘
+        │               │
+        ▼               ▼
+┌──────────────┐ ┌──────────────────────────┐
+│   Receipts   │ │    Demand Analytics      │
+│  & Replay    │ │ (Observed vs. Orderbook) │
+└──────────────┘ └──────────────────────────┘
+```
+
+See [`docs/architecture/README.md`](docs/architecture/README.md) for module boundaries and dependency direction rules.
+
+---
+
+## Technology Stack
+
+| Layer | Choice | Status |
+|---|---|---|
+| Language | Python `>=3.12,<3.15` (baseline `3.12`) | Active |
+| Packaging & Lockfile | `uv` (`uv.lock`) + `hatchling` | Active |
+| Boundary Validation | `pydantic` (`>=2.10,<3.0`) | Locked |
+| Numerical Core | Python stdlib `decimal.Decimal` | Planned |
+| Linting & Formatting | `ruff` | Active |
+| Static Type Checking | `mypy --strict` | Active |
+| Testing & Verification | `pytest`, `pytest-cov`, `hypothesis` | Active |
+| Security Auditing | `pip-audit`, Ruff `S` rules, Dependabot | Active |
+| Containerization | Docker (`python:3.12-slim-bookworm`) | Active |
+
+---
+
+## Installation
+
+### Prerequisites
+
+- Python `3.12`, `3.13`, or `3.14` (`.python-version` pins `3.12`)
+- [`uv`](https://docs.astral.sh/uv/) package manager
+
+### Setup from Committed Lockfile
+
+```bash
+git clone https://github.com/Nithin1138/Indenture.git
+cd Indenture
+uv sync --locked --all-groups --no-editable
+```
+
+---
+
+## Local Execution
+
+Run the currently available CLI entrypoint without external network access:
+
+```bash
+make run
+# Equivalent direct command:
+uv run --locked --no-editable indenture status
+```
+
+Expected output prints a deterministic JSON status summary (`product`, `package`, `version`, `status`, `python_version`, `note`). You can also inspect CLI options via:
+
+```bash
+uv run --locked --no-editable indenture --help
+uv run --locked --no-editable indenture --version
+```
+
+### Docker Verification
+
+```bash
+make docker-test
+```
+
+---
+
+## Testing and Quality Checks
+
+All CI quality gates map directly to `Makefile` targets using the locked environment:
+
+```bash
+make lint              # Ruff lint checks
+make format-check      # Ruff formatting verification
+make typecheck         # Static type checking (mypy --strict)
+make test-unit         # Unit smoke tests
+make test-integration  # CLI subprocess integration tests
+make test-property     # Hypothesis property-based tests
+make test-regression   # Governance and metadata regression tests
+make test              # Full deterministic suite + coverage XML/JUnit XML
+make audit             # Dependency vulnerability scan (pip-audit)
+make build             # Build wheel/sdist and run twine metadata checks
+make check             # Run lint, format-check, typecheck, test, and build
+```
+
+Core tests run offline and exclude optional external-service tests (`-m "not external"`).
+
+---
+
+## Documentation & Research Links
+
+- **Product & Research Specification:** [`docs/product/PRD.md`](docs/product/PRD.md)
+- **System Architecture:** [`docs/architecture/README.md`](docs/architecture/README.md)
+- **Financial Model Scope:** [`docs/financial-model/README.md`](docs/financial-model/README.md)
+- **Research Methodology:** [`docs/research/README.md`](docs/research/README.md)
+- **API & CLI Contract:** [`docs/api/README.md`](docs/api/README.md)
+- **User Guide:** [`docs/user-guide/README.md`](docs/user-guide/README.md)
+- **Datasets Governance:** [`datasets/README.md`](datasets/README.md)
+- **Experiments Overview:** [`experiments/README.md`](experiments/README.md)
+- **Reports Index:** [`reports/README.md`](reports/README.md)
+
+---
+
+## Known Limitations
+
+- **Current implementation scope:** Only the package scaffold, CLI status entrypoint, smoke/governance tests, container build, and CI/security workflows are implemented. Financial pricing, schedule generation, ARSC intervals, receipt replay, and demand estimation modules are **not yet implemented**.
+- **Instrument scope (when implemented):** Release 1 targets fixed-rate bullet bonds and zero-coupon bonds under explicit conventions. Floating-rate notes, callable/putable bonds, inflation-linked bonds, and live market-data feeds are explicitly out of scope.
+- **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. Any future SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
+
+---
+
+## AI Usage & Engineering Accountability Statement
+
+AI coding assistants are used during repository engineering, documentation structuring, and test design under strict human orchestration and deterministic verification gates. No generated specification, configuration, or code artifact is accepted without independent inspection and direct local execution of linters, static type checkers, tests, and package builds. Unverified performance claims, synthetic benchmarks, or unexecuted check results are strictly prohibited, and private agent coordination prompts and internal session logs are excluded from the public repository.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).

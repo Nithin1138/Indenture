@@ -1,0 +1,79 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.pyright/
+.ruff_cache/
+.coverage
+.coverage*
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials.json
+
+# IDE and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local databases and temporary files
+*.db
+*.sqlite
+*.sqlite3
+*.log
+tmp/
+temp/
+.cache/
+
+# Private Antigravity development materials
+/private/
+/prompts/
+/docs/internal/
+/docs/reference/
+/agent-control/
+/.agent/
+/.agents/
+/.antigravity/
+/AGENTS.md
+/GEMINI.md
+/CLAUDE.md
+/START_HERE.md
+/MANIFEST.md
+/docs/product/*.docx
+*.docx
+
+# Local datasets and generated research artifacts
+datasets/local/
+/datasets/private/
+/experiments/output/
+/reports/generated/
+*.parquet
+*.feather
+
+# Build and test artifacts
+junit.xml
+coverage.xml
+test-results/
+benchmark-results/

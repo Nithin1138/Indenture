@@ -1,0 +1,18 @@
+# Research Methodology
+
+> **Status:** Research charter specified in [`docs/product/PRD.md`](../product/PRD.md) Section 9; experimental runners and datasets are planned.
+
+Indenture investigates how contractual bond conventions, numerical rounding policies, and demand-estimation methodologies interact in an applied, reproducible computational-finance framework.
+
+## Core Research Questions
+
+- **RQ1 (Convention Sensitivity):** Under which bond structures and date/convention combinations do incorrect contractual assumptions materially change accrued interest, cash flows, and price?
+- **RQ2 (Convention-to-Demand Propagation — C2D):** How do convention-induced price/yield perturbations propagate into investor reservation prices, cumulative demand curves, elasticity estimates, and clearing outcomes?
+- **RQ3 (Adaptive Rounding Stability — ARSC):** Can adaptive interval evaluation certify quote-tick rounding stability at lower precision than a fixed maximum precision, and at what runtime overhead?
+- **RQ4 (Demand Estimator Recovery):** Under what order-book conditions do two-point arc elasticity and multi-point estimators accurately recover known synthetic demand parameters or fail?
+- **RQ5 (Verification Effectiveness):** Which verification components detect which classes of injected defects?
+
+## Provenance Rules
+
+- Observed demand (`OBSERVED`), order-book-implied demand (`SIMULATED_ORDERBOOK`), and synthetic experiments (`SYNTHETIC_EXPERIMENT`) are strictly separated and prominently labelled.
+- Hypotheses are evaluated against independent ground-truth fixtures and fixed random seeds; null or negative findings are reported transparently.

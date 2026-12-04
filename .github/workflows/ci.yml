@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-tests:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up uv with dependency cache
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: "true"
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install dependencies from lockfile
+        run: uv sync --locked --all-groups --no-editable
+
+      - name: Ruff lint
+        run: uv run --locked --no-editable ruff check src tests
+
+      - name: Ruff format check
+        run: uv run --locked --no-editable ruff format --check src tests
+
+      - name: Static type check (mypy)
+        run: uv run --locked --no-editable mypy src tests
+
+      - name: Unit tests
+        run: uv run --locked --no-editable pytest tests/unit -m "not external"
+
+      - name: Integration tests
+        run: uv run --locked --no-editable pytest tests/integration -m "not external"
+
+      - name: Property-based and regression tests
+        run: uv run --locked --no-editable pytest tests/property tests/regression -m "not external"
+
+      - name: Full deterministic test suite with coverage
+        run: >-
+          uv run --locked --no-editable pytest -m "not external"
+          --cov=indenture
+          --cov-report=term-missing
+          --cov-report=xml:coverage.xml
+          --junitxml=junit.xml
+
+      - name: Upload test and coverage reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-py${{ matrix.python-version }}
+          path: |
+            coverage.xml
+            junit.xml
+          retention-days: 14
+
+  package-build:
+    name: Build and verify distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: quality-and-tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv with dependency cache
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: "true"
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install dependencies from lockfile
+        run: uv sync --locked --all-groups --no-editable
+
+      - name: Build wheel and sdist
+        run: uv build --no-sources
+
+      - name: Verify distribution metadata with twine
+        run: uv run --locked --no-editable twine check dist/*
+
+      - name: Verify built wheel in isolated environment
+        run: |
+          uv venv /tmp/dist-verify-venv --python 3.12
+          uv pip install --python /tmp/dist-verify-venv/bin/python dist/*.whl
+          /tmp/dist-verify-venv/bin/indenture --version
+          /tmp/dist-verify-venv/bin/indenture status

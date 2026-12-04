@@ -60,8 +60,8 @@ def format_status_payload() -> dict[str, str]:
             f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
         ),
         "note": (
-            "Contract compiler, conventions, schedule, cash-flow, baseline pricing, "
-            "yield solver, and risk engines active; trust gate, ARSC, and demand engines follow."
+            "Contract compiler, conventions, schedule, market-data trust gate, cash-flow, "
+            "pricing, yield solver, risk, and ARSC engines active; demand/receipt engines follow."
         ),
     }
 

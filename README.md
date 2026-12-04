@@ -8,7 +8,7 @@
 [![Security](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Project Status:** **Yield solver and risk analytics modules complete** (governance, CI/CD, mathematical specification, strict boundary schemas, canonical contract compiler, frozen convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, cash-flow generator, periodic yield pricer, safeguarded Newton-bisection solver, and duration/convexity/DV01 analytics). Market-data trust gates, ARSC intervals, demand analytics, receipts, and replay pipelines are specified in [`docs/product/PRD.md`](docs/product/PRD.md) and [`MATHEMATICAL_SPECIFICATION.md`](docs/financial-model/MATHEMATICAL_SPECIFICATION.md) and remain **planned**.
+> **Project Status:** **Market-data trust gate and ARSC interval modules complete** (governance, CI/CD, mathematical specification, strict boundary schemas, canonical contract compiler, frozen convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded interval arithmetic, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded Newton-bisection solver, duration/convexity/DV01 analytics, and forward ARSC tick-stability certificates). Demand analytics, receipts, and replay pipelines are specified in [`docs/product/PRD.md`](docs/product/PRD.md) and [`MATHEMATICAL_SPECIFICATION.md`](docs/financial-model/MATHEMATICAL_SPECIFICATION.md) and remain **planned**.
 
 ---
 
@@ -32,16 +32,16 @@ Fixed-income valuation pipelines frequently fail not because basic present-value
 - **Canonical contract compiler & CLI** (`indenture.compiler`, `indenture validate --termsheet <path>`, `indenture status`, `indenture --version`): Deterministic `convention_fingerprint` hashing and item-isolated batch compilation without network access.
 - **Convention registries, calendars & six day counts** (`indenture.conventions`): Frozen `DayCountRegistry` and `CalendarRegistry`, `WEEKEND_ONLY` and labelled sample `EXAMPLE_INR_CALENDAR` calendars, business-day adjustments, `T+k` settlement lags, and conformance-tested `30_360_US_NASD`, `30E_360_EURO`, `ACT_360`, `ACT_365F`, `ACT_ACT_ISDA`, and `ACT_ACT_ICMA` implementations under isolated exact/Decimal arithmetic.
 - **Bond schedule compiler** (`indenture.schedule`): Forward/backward compilation, `EOM` and `DAY_DD` clamping, short/long initial and final stubs, nominal reference grids, `min(u_N, p_N)` maturity checks, and symmetric intermediate payment-boundary guards.
-- **Decimal numerical policy, cash-flow generator & periodic yield pricer** (`indenture.numerics`, `indenture.cashflows`, `indenture.pricing`): Explicit isolated `DecimalPolicy` (`prec=50`, `ROUND_HALF_EVEN`, signal traps & arithmetic flag capture), exact rational quote-tick rounding (`round_to_tick`), per-100 and contractual cash-flow ledgers, accrued interest, nominal periodic discounting (`1 + y/m_y > 0`, `ACT_ACT_ICMA` discounting to unadjusted `u_i`) with full per-flow PV traces, and safeguarded Newton-bisection price-to-yield solver supporting clean/dirty targets and valid negative yields.
+- **Decimal numerical policy, outward-rounded intervals, cash-flow generator & periodic yield pricer** (`indenture.numerics`, `indenture.cashflows`, `indenture.pricing`): Explicit isolated `DecimalPolicy` (`prec=50`, `ROUND_HALF_EVEN`, signal traps & arithmetic flag capture), exact rational quote-tick rounding (`round_to_tick`), outward-rounded `DecimalInterval` operations (`+`, `-`, `*`, `/` excluding zero, `ln`, `exp`), per-100 and contractual cash-flow ledgers, accrued interest, nominal periodic discounting (`1 + y/m_y > 0`, `ACT_ACT_ICMA` discounting to unadjusted `u_i`) with full per-flow PV traces, and safeguarded Newton-bisection price-to-yield solver supporting clean/dirty targets and valid negative yields.
+- **Market-data trust gate & immutable snapshots** (`indenture.marketdata`, `indenture.pricing.value_bond_from_snapshot`): Explicit per-data-type policies (`YIELD`, `CLEAN_PRICE`, `DIRTY_PRICE`, `DISCOUNT_FACTOR`), `ACCEPT` / `WARN` / `REJECT` decisions with reason codes, instrument/currency/unit/staleness/future-timestamp/conflict/outlier checks without silent imputation or clipping, immutable SHA-256 `ValidatedMarketSnapshot` binding, and single-snapshot valuation isolation.
+- **Adaptive Rounding Stability Certificate (ARSC)** (`indenture.pricing.certify_forward_price_stability`): Outward-rounded rational re-enclosure across adaptive precision ladders (`50 -> 80 -> 120 -> 180 -> 256`) on the forward nominal periodic yield-to-price path (`STABLE` vs. explicit `ROUNDING_UNRESOLVED` at midpoint boundaries).
 - **Bond risk analytics** (`indenture.risk`): Analytical Macaulay duration, modified duration, convexity, explicitly signed central finite-difference and 1 bp downward bump DV01/PV01, and repricing finite-difference convergence checks.
 - **Production-grade CI, security, and release automation** via GitHub Actions (SHA-pinned third-party actions, least-privilege tokens, Ruff lint/format, `mypy --strict`, pytest suites with coverage, `pip-audit`, Dependabot, and version-tag distribution packaging).
 - **Containerized build definition** (`Dockerfile`) and unified local/CI command runner (`Makefile`).
 
 ### Planned
 
-- **Market-data trust gate & immutable snapshots** (*Planned*): `ACCEPT` / `WARN` / `REJECT` validation for staleness, duplicates, currency mismatches, and missing quotes.
 - **Demand elasticity analytics** (*Planned*): Strictly separated `estimation_mode` (`OBSERVED_PRICE_QUANTITY` with arc & gated multi-point log-log diagnostics, and `ORDERBOOK_IMPLIED` via yield-limit reservation price mapping & stepwise cumulative demand) and `data_provenance` (`EMPIRICAL` vs. `SYNTHETIC_EXPERIMENT`).
-- **Adaptive Rounding Stability Certificate (ARSC)** (*Planned*): Interval arithmetic with outward rounding to test whether computed prices map uniquely to a configured quote tick.
 - **Canonical receipts & deterministic replay** (*Planned*): Canonical JSON serialization, SHA-256 calculation payload digests, and version-aware replay verification.
 - **Convention-to-Demand (C2D) research experiments & ablations** (*Planned*): Controlled perturbation experiments with fixed seeds and independent reference vectors.
 
@@ -89,7 +89,7 @@ See [`docs/architecture/README.md`](docs/architecture/README.md) for module boun
 | Language | Python `>=3.12,<3.15` (baseline `3.12`) | Active |
 | Packaging & Lockfile | `uv` (`uv.lock`) + `hatchling` | Active |
 | Boundary Validation | `pydantic` (`>=2.10,<3.0`) | Locked |
-| Numerical Core | Python stdlib `decimal.Decimal` & `fractions.Fraction` | Active (Conventions, Cash Flows, Pricer, Solver, Risk) / Planned (ARSC) |
+| Numerical Core | Python stdlib `decimal.Decimal` & `fractions.Fraction` | Active (Conventions, Cash Flows, Pricer, Solver, Risk, ARSC) |
 | Linting & Formatting | `ruff` | Active |
 | Static Type Checking | `mypy --strict` | Active |
 | Testing & Verification | `pytest`, `pytest-cov`, `hypothesis` | Active |
@@ -184,7 +184,7 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 
 ## Known Limitations
 
-- **Current implementation scope:** Current modules provide strict input schemas, typed domain errors, canonical contract compilation, CLI validation (`indenture validate` / `indenture status`), versioned convention/calendar registries, six day-count implementations, schedule compilation, Decimal numerical policy, contractual cash-flow generation, baseline periodic-compounding yield pricing, safeguarded price-to-yield solving, and risk sensitivities. Market-data trust gates, ARSC intervals, receipt replay, and demand estimation modules are **not yet implemented**.
+- **Current implementation scope:** Current modules provide strict input schemas, typed domain errors, canonical contract compilation, CLI validation (`indenture validate` / `indenture status`), versioned convention/calendar registries, six day-count implementations, schedule compilation, Decimal numerical policy, outward-rounded intervals, market-data trust gates and immutable snapshots, contractual cash-flow generation, baseline periodic-compounding yield pricing, safeguarded price-to-yield solving, risk sensitivities, and forward ARSC stability certificates. Receipt replay and demand estimation modules are **not yet implemented**.
 - **Instrument scope (when implemented):** Release 1 targets fixed-rate bullet bonds and zero-coupon bonds under explicit conventions. Floating-rate notes, callable/putable bonds, inflation-linked bonds, and live market-data feeds are explicitly out of scope.
 - **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. Any future SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
 

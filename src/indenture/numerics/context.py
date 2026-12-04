@@ -315,8 +315,17 @@ def round_to_tick(
             ]
         )
 
-    quotient = Fraction(val_dec) / Fraction(tick_dec)
-    units = _round_fraction_to_int(quotient, rounding_mode)
+    if val_dec == Decimal("0"):
+        units = 0
+    elif val_dec.adjusted() < tick_dec.adjusted() - 2:
+        if val_dec > Decimal("0"):
+            units = 1 if rounding_mode in {RoundingMode.ROUND_CEILING, RoundingMode.ROUND_UP} else 0
+        else:
+            units = -1 if rounding_mode in {RoundingMode.ROUND_FLOOR, RoundingMode.ROUND_UP} else 0
+    else:
+        quotient = Fraction(val_dec) / Fraction(tick_dec)
+        units = _round_fraction_to_int(quotient, rounding_mode)
+
     tick_tuple = tick_dec.as_tuple()
     tick_exp = tick_tuple.exponent
     if units == 0:
@@ -324,7 +333,8 @@ def round_to_tick(
             return Decimal((0, (0,), tick_exp))
         return Decimal("0")
 
-    unit_digits = len(str(abs(units)))
+    # Estimate base-10 digit count via bit_length() to avoid Python's 4300-digit int->str cap.
+    unit_digits = (abs(units).bit_length() * 30103) // 100000 + 2
     exact_prec = unit_digits + len(tick_tuple.digits) + 8
     exact_ctx = Context(
         prec=exact_prec,

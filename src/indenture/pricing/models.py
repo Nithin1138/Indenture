@@ -8,12 +8,16 @@ from decimal import Decimal
 
 from indenture.cashflows.models import CashFlowType
 from indenture.domain.enums import (
+    ArscStatus,
     DayCountConvention,
+    MarketDataType,
     PriceBasis,
     RoundingMode,
     YieldCompoundingMethod,
 )
+from indenture.marketdata.models import ObservationTrustDecision
 from indenture.numerics.context import DecimalPolicy
+from indenture.numerics.intervals import DecimalInterval
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,3 +108,67 @@ class YieldSolveResult:
     valuation: ValuationResult
     decimal_policy: DecimalPolicy
     arithmetic_flags: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ArscComponentStability:
+    """Tick-rounding check outcome for one forward pricing output component."""
+
+    interval: DecimalInterval
+    rounded_lower: Decimal
+    rounded_upper: Decimal
+    is_stable: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ArscStepEvidence:
+    """Single precision-ladder evaluation step inside an ARSC run."""
+
+    precision: int
+    dirty: ArscComponentStability | None
+    clean: ArscComponentStability | None
+    accrued: ArscComponentStability | None
+    step_stable: bool
+    escalation_reason: str | None
+    arithmetic_flags: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ArscCertificate:
+    """Adaptive Rounding Stability Certificate (forward periodic yield-to-price only)."""
+
+    certificate_version: str
+    interval_method_version: str
+    path_scope: str
+    scope_disclaimer: str
+    instrument_id: str
+    settlement_date: date
+    yield_annual: Decimal
+    quote_tick: Decimal
+    quote_rounding_mode: RoundingMode
+    precision_ladder: tuple[int, ...]
+    status: ArscStatus
+    resolved_precision: int | None
+    dirty_interval: DecimalInterval | None
+    clean_interval: DecimalInterval | None
+    accrued_interval: DecimalInterval | None
+    certified_dirty_price_per_100: Decimal | None
+    certified_clean_price_per_100: Decimal | None
+    certified_accrued_interest_per_100: Decimal | None
+    steps: tuple[ArscStepEvidence, ...]
+    unresolved_reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotBoundValuationResult:
+    """Deterministic bond valuation bound strictly to one ValidatedMarketSnapshot."""
+
+    snapshot_id: str
+    snapshot_hash: str
+    bound_observation_hash: str
+    bound_data_type: MarketDataType
+    bound_quote_value: Decimal
+    valuation: ValuationResult
+    solve_result: YieldSolveResult | None
+    trust_decisions: tuple[ObservationTrustDecision, ...]
+    arsc_certificate: ArscCertificate | None

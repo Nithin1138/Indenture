@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from indenture.domain.canonical import canonical_json_encode, sha256_canonical_json
 from indenture.domain.contract import (
     CanonicalBondContract,
     QuoteSpec,
@@ -15,6 +16,7 @@ from indenture.domain.decimals import (
     safe_value_preview,
 )
 from indenture.domain.enums import (
+    ArscStatus,
     AuctionMethod,
     BusinessDayConvention,
     DataProvenance,
@@ -23,6 +25,7 @@ from indenture.domain.enums import (
     GenerationDirection,
     InstrumentType,
     MarketDataType,
+    MarketQuoteUnit,
     NonCompetitiveAllocationMode,
     ObservationType,
     OrderLimitType,
@@ -31,11 +34,14 @@ from indenture.domain.enums import (
     RoundingMode,
     StubRule,
     TieBreakingRule,
+    TrustOutcome,
+    TrustReasonCode,
     YieldCompoundingMethod,
 )
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
 
 __all__ = [
+    "ArscStatus",
     "AuctionMethod",
     "BusinessDayConvention",
     "CanonicalBondContract",
@@ -48,6 +54,7 @@ __all__ = [
     "IndentureError",
     "InstrumentType",
     "MarketDataType",
+    "MarketQuoteUnit",
     "NonCompetitiveAllocationMode",
     "ObservationType",
     "OrderLimitType",
@@ -59,9 +66,13 @@ __all__ = [
     "SettlementSpec",
     "StubRule",
     "TieBreakingRule",
+    "TrustOutcome",
+    "TrustReasonCode",
     "YieldCompoundingMethod",
     "YieldConventionSpec",
     "canonical_decimal_str",
+    "canonical_json_encode",
     "parse_strict_decimal",
     "safe_value_preview",
+    "sha256_canonical_json",
 ]

@@ -94,6 +94,7 @@ markers = [
   "golden: Independent golden reference vector tests",
   "conformance: Convention registry and axiom conformance tests",
   "metamorphic: Metamorphic round-trip and perturbation consistency tests",
+  "numerical: ARSC outward-interval enclosure and tick-boundary stability tests",
   "external: Tests requiring optional external services (excluded from default runs)",
 ]
 

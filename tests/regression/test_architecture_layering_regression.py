@@ -42,9 +42,18 @@ def test_core_packages_respect_acyclic_layering_and_io_isolation(repo_root: Path
         "conventions": frozenset({"conventions", "domain"}),
         "schedule": frozenset({"schedule", "domain", "conventions"}),
         "numerics": frozenset({"numerics", "domain"}),
+        "marketdata": frozenset({"marketdata", "domain", "numerics"}),
         "cashflows": frozenset({"cashflows", "domain", "conventions", "schedule", "numerics"}),
         "pricing": frozenset(
-            {"pricing", "domain", "conventions", "schedule", "cashflows", "numerics"}
+            {
+                "pricing",
+                "domain",
+                "conventions",
+                "schedule",
+                "cashflows",
+                "numerics",
+                "marketdata",
+            }
         ),
         "risk": frozenset(
             {"risk", "domain", "conventions", "schedule", "cashflows", "numerics", "pricing"}
@@ -95,6 +104,7 @@ def test_core_packages_respect_acyclic_layering_and_io_isolation(repo_root: Path
                         "from_float",
                         "getcontext",
                         "setcontext",
+                        "localcontext",
                     }:
                         raise AssertionError(
                             f"Banned attribute call .{node.func.attr} in {py_file}"
@@ -112,6 +122,7 @@ def test_core_packages_contain_no_float_literals(repo_root: Path) -> None:
         "conventions",
         "schedule",
         "numerics",
+        "marketdata",
         "cashflows",
         "pricing",
         "risk",

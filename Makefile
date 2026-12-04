@@ -1,4 +1,4 @@
-.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test-metamorphic test test-fast audit build check run docker-build docker-test clean
+.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test-metamorphic test-numerical test test-fast audit build check run docker-build docker-test clean
 
 UV ?= uv
 
@@ -37,6 +37,9 @@ test-conformance:
 
 test-metamorphic:
 	$(UV) run --locked --no-editable pytest tests/metamorphic -m "not external"
+
+test-numerical:
+	$(UV) run --locked --no-editable pytest tests/numerical -m "not external"
 
 test:
 	$(UV) run --locked --no-editable pytest -m "not external" --cov=indenture --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=junit.xml

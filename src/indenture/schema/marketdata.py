@@ -46,15 +46,16 @@ class MarketSnapshotInput(StrictSchemaModel):
     quality_metadata: MarketQualityMetadataSchema
 
     @model_validator(mode="after")
-    def _validate_price_positivity(self) -> MarketSnapshotInput:
+    def _validate_positive_quote_value(self) -> MarketSnapshotInput:
         if self.data_type in {
             MarketDataType.CLEAN_PRICE,
             MarketDataType.DIRTY_PRICE,
+            MarketDataType.DISCOUNT_FACTOR,
         } and self.value <= Decimal("0"):
             raise custom_validation_error(
                 ErrorCode.INVALID_INPUT_TYPE,
                 f"{self.data_type.value} snapshot value must be strictly positive (> 0).",
-                "Supply a positive bond price quote.",
+                "Supply a positive market quote value.",
             )
         return self
 

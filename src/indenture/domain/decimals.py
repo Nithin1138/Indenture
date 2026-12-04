@@ -1,0 +1,207 @@
+"""Decimal construction, finite/bound checks, and canonical string normalization."""
+
+from __future__ import annotations
+
+import re
+from decimal import Decimal, InvalidOperation
+
+from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
+
+_MAX_DECIMAL_STR_LEN = 128
+_MAX_SIGNIFICANT_DIGITS = 64
+_MAX_ABS_ADJUSTED_EXP = 64
+_STRICT_ASCII_DECIMAL_RE = re.compile(r"^[+-]?[0-9]+(?:\.[0-9]+)?$", re.ASCII)
+
+
+def safe_value_preview(value: object, max_len: int = 120) -> str:
+    """Safely render a bounded preview string without triggering huge-int DoS."""
+    try:
+        rendered = repr(value)
+    except ValueError:
+        return f"<{type(value).__name__} exceeding digit display limit>"
+    if len(rendered) > max_len:
+        return rendered[: max_len - 3] + "..."
+    return rendered
+
+
+def _validate_decimal_bounds(dec: Decimal, field_path: str, preview: str) -> Decimal:
+    if not dec.is_finite():
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.NON_FINITE_DECIMAL,
+                    field_path=field_path,
+                    message="Non-finite decimal values (NaN, Infinity) are forbidden.",
+                    remediation="Provide a finite numeric value.",
+                    value_preview=preview,
+                )
+            ]
+        )
+
+    tup = dec.as_tuple()
+    if len(tup.digits) > _MAX_SIGNIFICANT_DIGITS or abs(dec.adjusted()) > _MAX_ABS_ADJUSTED_EXP:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=field_path,
+                    message=(
+                        f"Decimal exceeds bounded range (max {_MAX_SIGNIFICANT_DIGITS} digits, "
+                        f"|exponent| <= {_MAX_ABS_ADJUSTED_EXP})."
+                    ),
+                    remediation="Provide a financial decimal within supported precision bounds.",
+                    value_preview=preview,
+                )
+            ]
+        )
+    return dec
+
+
+def parse_strict_decimal(value: object, field_path: str) -> Decimal:
+    """Construct a bounded finite Decimal from strict ASCII ``str`` or ``int``."""
+    if isinstance(value, bool):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=field_path,
+                    message="Boolean is not a valid financial decimal.",
+                    remediation="Supply a decimal string (e.g., '0.0725') or integer.",
+                    value_preview=safe_value_preview(value),
+                )
+            ]
+        )
+    if isinstance(value, float):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.FLOAT_INPUT_FORBIDDEN,
+                    field_path=field_path,
+                    message="Binary float inputs are forbidden for financial quantities.",
+                    remediation="Pass an exact string representation such as '100.00' or an int.",
+                    value_preview=safe_value_preview(value),
+                )
+            ]
+        )
+
+    if isinstance(value, Decimal):
+        return _validate_decimal_bounds(value, field_path, safe_value_preview(value))
+
+    if isinstance(value, int):
+        try:
+            dec = Decimal(value)
+        except (InvalidOperation, ValueError) as exc:
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path=field_path,
+                        message="Integer exceeds supported decimal conversion bounds.",
+                        remediation="Supply a bounded integer or ASCII decimal string.",
+                        value_preview=safe_value_preview(value),
+                    )
+                ]
+            ) from exc
+        return _validate_decimal_bounds(dec, field_path, safe_value_preview(value))
+
+    if not isinstance(value, str):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=field_path,
+                    message=f"Expected str or int for decimal field, got {type(value).__name__}.",
+                    remediation="Pass an exact ASCII decimal string or integer.",
+                    value_preview=safe_value_preview(value),
+                )
+            ]
+        )
+
+    raw = value.strip()
+    preview = safe_value_preview(raw)
+    if len(raw) > _MAX_DECIMAL_STR_LEN:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=field_path,
+                    message=f"Decimal string exceeds {_MAX_DECIMAL_STR_LEN} character limit.",
+                    remediation="Provide a bounded decimal string.",
+                    value_preview=preview,
+                )
+            ]
+        )
+
+    lowered = raw.lower()
+    if lowered in {
+        "nan",
+        "+nan",
+        "-nan",
+        "snan",
+        "+snan",
+        "-snan",
+        "inf",
+        "+inf",
+        "-inf",
+        "infinity",
+        "+infinity",
+        "-infinity",
+    }:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.NON_FINITE_DECIMAL,
+                    field_path=field_path,
+                    message="Non-finite decimal values (NaN, Infinity) are forbidden.",
+                    remediation="Provide a finite numeric value.",
+                    value_preview=preview,
+                )
+            ]
+        )
+
+    if not _STRICT_ASCII_DECIMAL_RE.fullmatch(raw):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=field_path,
+                    message=(
+                        "Malformed decimal literal; only strict ASCII base-10 decimals "
+                        "(no underscores, scientific notation, or non-ASCII digits) are allowed."
+                    ),
+                    remediation="Provide a plain ASCII base-10 literal (e.g., '0.0725').",
+                    value_preview=preview,
+                )
+            ]
+        )
+
+    try:
+        dec = Decimal(raw)
+    except InvalidOperation as exc:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=field_path,
+                    message="Malformed decimal literal.",
+                    remediation="Provide a valid base-10 numeric string (e.g., '0.0725').",
+                    value_preview=preview,
+                )
+            ]
+        ) from exc
+
+    return _validate_decimal_bounds(dec, field_path, preview)
+
+
+def canonical_decimal_str(value: Decimal) -> str:
+    """Format a bounded finite Decimal canonically without scientific notation or trailing zeros."""
+    _validate_decimal_bounds(value, "decimal", safe_value_preview(value))
+    if value == Decimal("0"):
+        return "0"
+
+    plain = format(value, "f")
+    if "." in plain:
+        plain = plain.rstrip("0").rstrip(".")
+    if plain in {"", "-0"}:
+        return "0"
+    return plain

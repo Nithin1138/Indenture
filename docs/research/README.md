@@ -14,5 +14,6 @@ Indenture investigates how contractual bond conventions, numerical rounding poli
 
 ## Provenance Rules
 
-- Observed demand (`OBSERVED`), order-book-implied demand (`SIMULATED_ORDERBOOK`), and synthetic experiments (`SYNTHETIC_EXPERIMENT`) are strictly separated and prominently labelled.
+- Demand estimation (`OBSERVED_PRICE_QUANTITY` vs. `ORDERBOOK_IMPLIED`) and data provenance (`EMPIRICAL` vs. `SYNTHETIC_EXPERIMENT`) are tracked as separate fields and prominently labelled.
 - Hypotheses are evaluated against independent ground-truth fixtures and fixed random seeds; null or negative findings are reported transparently.
+- See [`RESEARCH.md`](RESEARCH.md) for the full charter and [`SOURCES.md`](SOURCES.md) for authoritative references.

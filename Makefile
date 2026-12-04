@@ -3,7 +3,7 @@
 UV ?= uv
 
 sync:
-	$(UV) sync --locked --all-groups --no-editable
+	$(UV) sync --locked --all-groups --no-editable --reinstall-package indenture
 
 lint:
 	$(UV) run --locked --no-editable ruff check src tests

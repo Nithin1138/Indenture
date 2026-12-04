@@ -57,12 +57,14 @@ temp/
 /.agents/
 /.antigravity/
 /AGENTS.md
+AGENTS.md
 /GEMINI.md
 /CLAUDE.md
 /START_HERE.md
 /MANIFEST.md
 /docs/product/*.docx
 *.docx
+*.pdf
 
 # Local datasets and generated research artifacts
 datasets/local/

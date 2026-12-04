@@ -1,12 +1,14 @@
 # Indenture
 
+**Yubi Engineering Campus Challenge — Problem 1: High-Precision Bond Pricing Engine**
+
 **Convention-aware, deterministic bond pricing, verification, and demand-elasticity research engine.**
 
 [![CI](https://github.com/Nithin1138/Indenture/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/ci.yml)
 [![Security](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Project Status:** Initial repository scaffold, packaging, CI/CD, and governance baseline. The financial calculation engine, day-count registry, demand-elasticity estimators, and research pipelines are specified in [`docs/product/PRD.md`](docs/product/PRD.md) and are **planned** for subsequent implementation phases.
+> **Project Status:** **Phase 2 complete** (governance, CI/CD, mathematical specification, strict boundary schemas, typed errors, and canonical contract compiler). Pricing, schedules, demand analytics, ARSC, and research pipelines are specified in [`docs/product/PRD.md`](docs/product/PRD.md) and [`MATHEMATICAL_SPECIFICATION.md`](docs/financial-model/MATHEMATICAL_SPECIFICATION.md) and are **planned** for Phases 3–13.
 
 ---
 
@@ -22,20 +24,21 @@ Fixed-income valuation pipelines frequently fail not because basic present-value
 
 ## Product Capabilities
 
-### Implemented (Current Scaffold)
+### Implemented (Current — Phase 2)
 
 - **Packaged Python 3.12+ distribution** (`indenture`) using `pyproject.toml` and a pinned `uv.lock` lockfile.
-- **Deterministic CLI entrypoint** (`indenture --version`, `indenture status`, `python -m indenture`) reporting package metadata and implementation status without network access.
+- **Pure domain models, typed errors & provenance** (`indenture.domain`, `indenture.provenance`): Immutable `CanonicalBondContract`, strict ASCII `Decimal` validation rejecting binary floats and non-finite/oversized values, and structured `IndentureError` codes.
+- **Term-sheet, market-snapshot & demand schemas** (`indenture.schema`): Strict Pydantic boundary validation forbidding unknown fields and implicit defaults.
+- **Canonical contract compiler & CLI** (`indenture.compiler`, `indenture validate --termsheet <path>`, `indenture status`, `indenture --version`): Deterministic `convention_fingerprint` hashing and item-isolated batch compilation without network access.
 - **Production-grade CI, security, and release automation** via GitHub Actions (SHA-pinned third-party actions, least-privilege tokens, Ruff lint/format, `mypy --strict`, pytest suites with coverage, `pip-audit`, Dependabot, and version-tag distribution packaging).
 - **Containerized build definition** (`Dockerfile`) and unified local/CI command runner (`Makefile`).
 
-### Planned (Specified in PRD)
+### Planned (Phases 3–13)
 
-- **Term-sheet compiler & canonical contract** (*Planned*): Strict typed JSON validation rejecting binary floats and hidden material defaults.
-- **Market-data trust gate & immutable snapshots** (*Planned*): `ACCEPT` / `WARN` / `REJECT` validation for staleness, duplicates, currency mismatches, and missing quotes.
 - **Convention registry, calendars & schedule engine** (*Planned*): Six explicit day-count conventions (`30_360_US_NASD`, `30E_360_EURO`, `ACT_360`, `ACT_365F`, `ACT_ACT_ISDA`, `ACT_ACT_ICMA`), versioned business-day calendars, and short/long stub handling.
+- **Market-data trust gate & immutable snapshots** (*Planned*): `ACCEPT` / `WARN` / `REJECT` validation for staleness, duplicates, currency mismatches, and missing quotes.
 - **Decimal pricing kernel, yield solver & risk analytics** (*Planned*): Fixed-rate bullet and zero-coupon valuation, safeguarded Newton/bisection yield solver, Macaulay/modified duration, convexity, and DV01/PV01.
-- **Demand elasticity analytics** (*Planned*): Strictly separated `OBSERVED` (arc and diagnostic multi-point) and `SIMULATED_ORDERBOOK` (yield-limit reservation price mapping and stepwise cumulative demand) modes.
+- **Demand elasticity analytics** (*Planned*): Strictly separated `estimation_mode` (`OBSERVED_PRICE_QUANTITY` with arc & gated multi-point log-log diagnostics, and `ORDERBOOK_IMPLIED` via yield-limit reservation price mapping & stepwise cumulative demand) and `data_provenance` (`EMPIRICAL` vs. `SYNTHETIC_EXPERIMENT`).
 - **Adaptive Rounding Stability Certificate (ARSC)** (*Planned*): Interval arithmetic with outward rounding to test whether computed prices map uniquely to a configured quote tick.
 - **Canonical receipts & deterministic replay** (*Planned*): Canonical JSON serialization, SHA-256 calculation payload digests, and version-aware replay verification.
 - **Convention-to-Demand (C2D) research experiments & ablations** (*Planned*): Controlled perturbation experiments with fixed seeds and independent reference vectors.
@@ -160,9 +163,12 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 ## Documentation & Research Links
 
 - **Product & Research Specification:** [`docs/product/PRD.md`](docs/product/PRD.md)
-- **System Architecture:** [`docs/architecture/README.md`](docs/architecture/README.md)
-- **Financial Model Scope:** [`docs/financial-model/README.md`](docs/financial-model/README.md)
-- **Research Methodology:** [`docs/research/README.md`](docs/research/README.md)
+- **Requirements Traceability Matrix:** [`docs/product/REQUIREMENTS_TRACEABILITY.md`](docs/product/REQUIREMENTS_TRACEABILITY.md)
+- **Scope Freeze, Assumptions & Risk Register:** [`docs/product/SCOPE_AND_LIMITATIONS.md`](docs/product/SCOPE_AND_LIMITATIONS.md)
+- **System Architecture:** [`docs/architecture/README.md`](docs/architecture/README.md) & [`docs/architecture/decisions/`](docs/architecture/decisions/README.md)
+- **Financial Model & Math Spec:** [`MATHEMATICAL_SPECIFICATION.md`](docs/financial-model/MATHEMATICAL_SPECIFICATION.md), [`CONVENTION_MATRIX.md`](docs/financial-model/CONVENTION_MATRIX.md), [`TEST_VECTOR_PLAN.md`](docs/financial-model/TEST_VECTOR_PLAN.md)
+- **Research Charter & Methodology:** [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) & [`docs/research/README.md`](docs/research/README.md)
+- **Authoritative Technical Sources:** [`docs/research/SOURCES.md`](docs/research/SOURCES.md)
 - **API & CLI Contract:** [`docs/api/README.md`](docs/api/README.md)
 - **User Guide:** [`docs/user-guide/README.md`](docs/user-guide/README.md)
 - **Datasets Governance:** [`datasets/README.md`](datasets/README.md)
@@ -173,7 +179,7 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 
 ## Known Limitations
 
-- **Current implementation scope:** Only the package scaffold, CLI status entrypoint, smoke/governance tests, container build, and CI/security workflows are implemented. Financial pricing, schedule generation, ARSC intervals, receipt replay, and demand estimation modules are **not yet implemented**.
+- **Current implementation scope:** Phase 2 provides the strict input schemas, typed error model, immutable canonical contract compiler, convention fingerprinting, and CLI validation (`indenture validate` / `indenture status`). Financial pricing, schedule generation, ARSC intervals, receipt replay, and demand estimation modules are **not yet implemented**.
 - **Instrument scope (when implemented):** Release 1 targets fixed-rate bullet bonds and zero-coupon bonds under explicit conventions. Floating-rate notes, callable/putable bonds, inflation-linked bonds, and live market-data feeds are explicitly out of scope.
 - **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. Any future SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
 

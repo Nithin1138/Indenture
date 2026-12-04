@@ -146,9 +146,9 @@ The challenge brief states a hard cutoff of Sunday at 5:00 PM IST. It does not i
 
 ## 2.5 Alignment with the Software Engineer JD
 
-The supplied JD emphasizes Java/Spring Boot backend services, REST APIs, production code, unit/integration tests, scalable low-latency services, relational/NoSQL databases, debugging/profiling, CI/CD, monitoring and cloud deployment. It lists Core Java, collections, generics, streams/lambdas, concurrency, Spring Boot, DSA, OS, DBMS, networks, SQL, Git and Linux as required/preferred areas. [S2, pp. 1–2]
+The supplied JD emphasizes Java/Spring Boot backend services, REST APIs, production code, unit/integration tests, scalable low-latency services, relational/NoSQL databases, debugging/profiling, CI/CD, monitoring and cloud deployment. [S2, pp. 1–2]
 
-Indenture uses Python because the challenge permits any stack and the financial correctness/research work is the primary deliverable. This does **not** prove Java fluency or satisfy the Java-specific hiring requirements by itself. Prepare Java/Spring Boot, concurrency, SQL and CS fundamentals separately. Do not build a second full Java clone of Indenture unless explicitly requested.
+Indenture uses Python because the challenge permits any stack and prioritizes high-precision `Decimal` arithmetic, reproducible invariant verification, and quantitative research depth. It does not claim to satisfy language-specific Java/Spring Boot hiring criteria by itself.
 
 ---
 
@@ -339,7 +339,7 @@ Initial registry candidates:
 
 Potential later conventions: `30E_360_ISDA`, `ACT_365L`, `ACT_ACT_AFB`, market-specific variants. Do not claim support until independently specified and tested.
 
-OpenGamma Strata's public documentation distinguishes Actual/Actual ISDA from Actual/Actual ICMA; ICMA depends on nominal coupon periods and schedule information. [R3] This is a reminder that a day-count label alone may not be enough to calculate the fraction.
+OpenGamma Strata's public documentation distinguishes Actual/Actual ISDA from Actual/Actual ICMA; ICMA depends on nominal coupon periods and schedule information. [R2] This is a reminder that a day-count label alone may not be enough to calculate the fraction.
 
 ## 5.4 Indian market context
 
@@ -370,9 +370,9 @@ RBI's Government Securities Market primer describes Indian dated G-Secs as typic
 - Convention fingerprint.
 - Calculation trace and canonical receipt.
 - Replay and integrity verification.
-- Observed and order-book-implied elasticity.
-- C2D experiment runner.
-- ARSC rounding stability method for the supported yield-based path.
+- Observed and order-book-implied elasticity, including gated multi-point log-log diagnostics and yield-to-price transformation.
+- C2D experiment runner and controlled manual fault-injection verification.
+- ARSC rounding stability method for the supported forward periodic-compounding yield-to-price path.
 - Unit, integration, golden, invariant, conformance, metamorphic, adversarial and replay tests.
 - CLI, batch processing, benchmark and Docker.
 
@@ -381,10 +381,9 @@ RBI's Government Securities Market primer describes Indian dated G-Secs as typic
 - Discount-curve pricing for fixed contractual cash flows.
 - Explicit curve interpolation policy, initially log-linear interpolation of discount factors/log discount factors, with versioned configuration.
 - Fixed-rate amortizing bonds.
-- More extensive ex-coupon rules after validated specification.
-- Additional day-count conventions.
-- Multi-point log-log demand diagnostics, with appropriate data sufficiency and inference warnings.
-- Mutation testing for critical financial modules.
+- Ex-coupon rules after validated specification.
+- Additional day-count conventions (`30E_360_ISDA`, `ACT_365L`, `ACT_ACT_AFB`).
+- Automated mutation-testing tooling (e.g., `mutmut`) for critical financial modules (complementing Release 1 controlled fault injection).
 - Optional minimal HTTP API adapter if it does not compromise CLI/build requirements.
 
 ## 6.3 Future extensions
@@ -594,8 +593,8 @@ Acceptance:
 
 ## 7.8 Demand analytics
 
-**FR-DEM-01 — Data mode separation (PRODUCT-MUST)**  
-Every demand result is labelled `OBSERVED`, `SIMULATED_ORDERBOOK` or `SYNTHETIC_EXPERIMENT`; no mode is silently converted into another.
+**FR-DEM-01 — Mode and provenance separation (PRODUCT-MUST)**  
+Every demand input/output separates `estimation_mode` (`OBSERVED_PRICE_QUANTITY` or `ORDERBOOK_IMPLIED`) from `data_provenance` (`EMPIRICAL` or `SYNTHETIC_EXPERIMENT`); no mode or provenance is silently converted into another.
 
 **FR-DEM-02 — Two-point observed arc elasticity (PRODUCT-MUST)**  
 Implement midpoint/arc elasticity using two comparable price/quantity points. Return undefined status if price does not change or mean quantity is zero.
@@ -752,7 +751,7 @@ Other yield conventions (effective annual, continuous, different market-specific
 
 `DirtyPrice = CleanPrice + AccruedInterest`
 
-The convention for accrued interest, coupon boundaries, settlement and any ex-coupon treatment must be explicit. Ex-coupon rules are excluded from Release 1 unless fully specified and tested.
+The convention for accrued interest, coupon boundaries and settlement must be explicit. Release 1 is strictly cum-coupon; ex-coupon rules are excluded from Release 1 and deferred to Release 1.1.
 
 ## 8.5 Price-to-yield solving
 
@@ -1039,13 +1038,13 @@ Rationale:
 Indenture/
 ├── README.md
 ├── SUBMISSION.md
-├── RESEARCH.md
-├── EXPERIMENT_RESULTS.md
-├── AI_AUDIT_LOG.md
-├── ARCHITECTURE.md
-├── MATHEMATICAL_SPECIFICATION.md
+├── docs/
+│   ├── product/PRD.md
+│   ├── architecture/README.md
+│   ├── research/RESEARCH.md
+│   └── ...
 ├── pyproject.toml
-├── requirements.lock
+├── uv.lock
 ├── Dockerfile
 ├── Makefile
 ├── src/indenture/
@@ -1958,7 +1957,7 @@ Indenture/
 ├── README.md
 ├── SUBMISSION.md
 ├── Dockerfile
-├── pyproject.toml / requirements.lock
+├── pyproject.toml / uv.lock
 ├── src/
 └── tests/
 ```
@@ -1985,13 +1984,13 @@ Additional research/docs/fixtures/benchmarks directories are permitted and recom
 Strict maximum: 800 words. Keep section headings aligned with the challenge brief.
 
 1. **Problem Definition** — state understanding of deterministic high-throughput bond pricing and the supported domain.
-2. **Solution Approach with use case** — user workflow, core choices and trade-offs.
+2. **Solution Approach with usecase** — user workflow, core choices and trade-offs.
 3. **User Interface Design wherever applicable** — CLI/JSON interface and sample output; do not invent a dashboard if none is built.
 4. **System Architecture & Technical Approach** — mathematics, convention registry, numerical kernel, structures, algorithms and reasons.
 5. **Invariants, Concurrency & Edge Conditions** — INV-01 to INV-12, tested boundaries and concurrency parity.
 6. **Empirical Benchmarks & Performance Metrics** — real measured latency/throughput, environment, baseline and assumptions.
 7. **Trade-Off Analysis & Scalability Limits** — what is in/out of scope, bottlenecks at 10x and evidence-backed remediation.
-8. **AI Assistance Audit Log** — actual tools/models, actual flawed suggestion and how it was diagnosed/fixed.
+8. **AI Assistance Audit Log (Mandatory)** — actual tools/models, actual flawed suggestion and how it was diagnosed/fixed.
 
 ## 17.4 Submission metadata
 
@@ -2097,14 +2096,14 @@ Be able to derive and explain:
 | R-16 | Over-scoping leads to incomplete core | Critical | Phase gates; Release 1 vs future boundary |
 | R-17 | Research hypotheses are not supported | Medium | Report null/negative results honestly; no forced conclusion |
 | R-18 | AI audit is fabricated or incomplete | Critical | Record actual AI use and corrections during development |
-| R-19 | Python project does not prove Java hiring requirement | High | Prepare Java/Spring Boot separately; be transparent in interview |
+| R-19 | Python implementation choice vs. Java role context | High | Document architectural rationale clearly; maintain separate interview preparation outside repo |
 | R-20 | No access to granular real order-book data | High | Use synthetic method for functional validation; label empirical mode unavailable; ask coordinator |
 
 ---
 
 # 20. Open questions requiring coordinator or evaluator clarification
 
-Send these before locking assumptions. Record the answer and date in `ASSUMPTIONS.md`.
+Send these before locking final submission assumptions. Record clarified answers and dates in `docs/product/SCOPE_AND_LIMITATIONS.md`.
 
 1. **Price elasticity:** Does Yubi expect historical observed price/quantity elasticity, a simulated investor order-book demand curve, or both?
 2. **Evaluation data:** Will Yubi provide term sheets, market snapshots, yield curves, historical price/quantity points, investor bids or order-book data?
@@ -2196,13 +2195,13 @@ https://strata.opengamma.io/day_counts/
 **[R3] OpenGamma.** *Schedules — Strata Documentation.* Explains unadjusted schedule generation, roll conventions, EOM and the distinction between schedule construction and business-day adjustment.  
 https://strata.opengamma.io/schedules/
 
-**[R4] Reserve Bank of India.** *Government Securities Market in India — A Primer*, dated 1 April 2020. Educational background for Indian G-Secs, coupon payments, price/yield, accrued interest and day-count context. RBI itself advises readers to refer to current specific circulars for decisions.  
+**[R4] Reserve Bank of India.** *Government Securities Market in India — A Primer* (dated 1 April 2020; FAQ ID 79). Educational background covering Indian G-Secs, coupon payments, price/yield, accrued interest, day-count context, competitive bidding, and uniform-price vs. multiple-price auction outcomes. RBI advises readers to refer to current specific circulars for decisions.  
 https://www.rbi.org.in/scripts/FAQView.aspx?Id=79
 
 **[R5] Reserve Bank of India.** *Auctions of Government Securities in India — An Analysis.* Discusses bidding behaviour, auction mechanisms and price discovery in Indian government securities.  
 https://rbi.org.in/scripts/bs_viewcontent.aspx?Id=2025
 
-**[R6] Reserve Bank of India.** *Frequently Asked Questions — Government Securities Auction*, including competitive bidding and distinction between uniform-price and multiple-price auction outcomes. Consult current issue-specific notifications before modelling a real auction.  
+**[R6] Reserve Bank of India.** *Government Securities Market in India — A Primer (Primary Issuance & Auction FAQs, FAQ ID 79).* Auction-specific section of `[R4]` explaining competitive/non-competitive bidding and uniform-price vs. multiple-price clearing; consult current issue-specific notifications before modelling any real auction.  
 https://www.rbi.org.in/scripts/FAQView.aspx?Id=79
 
 **[R7] Albuquerque, Rui; Cardoso-Costa, José Miguel; Faias, José Afonso (2024).** “Price elasticity of demand and risk-bearing capacity in sovereign bond auctions.” *The Review of Financial Studies*, 37(10), 3149–3187. DOI: 10.1093/rfs/hhae027.  

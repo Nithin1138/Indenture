@@ -1,13 +1,11 @@
 # Financial Model Specification
 
-> **Status:** Planned specification. None of the financial calculation modules are implemented in the current scaffold commit.
+> **Status:** Phase 1 Mathematical Specification complete (pending independent review); code implementation begins in Phase 2+.
 
-## Planned Release 1 Scope
+## Phase 1 Specifications
 
-- **Instruments:** Fixed-rate bullet bonds and zero-coupon bonds, quoted per 100 face value with explicit notional and currency.
-- **Day-Count Conventions:** `30_360_US_NASD`, `30E_360_EURO`, `ACT_360`, `ACT_365F`, `ACT_ACT_ISDA`, and `ACT_ACT_ICMA` (requiring explicit coupon frequency and nominal reference periods).
-- **Schedules & Calendars:** Forward/backward generation, explicit end-of-month (EOM) roll handling, short/long initial and final stubs, separation of unadjusted accrual dates from business-day-adjusted payment dates (`Following`, `Modified Following`, `Preceding`), and explicit versioned holiday calendars.
-- **Pricing & Risk:** Nominal periodic-compounding dirty/clean price calculation with explicit domain check (`1 + y/m > 0`), safeguarded Newton/bisection price-to-yield solver, Macaulay/modified duration, convexity, and explicitly signed DV01/PV01.
-- **Numerical Stability (ARSC):** Outward-rounded interval arithmetic for supported operations to test whether a computed price interval rounds unambiguously to a single configured quote tick.
+- **[`MATHEMATICAL_SPECIFICATION.md`](MATHEMATICAL_SPECIFICATION.md):** Formal definitions, input domains, equations, solver rules, ARSC interval arithmetic, risk sensitivities, demand/auction mathematics, and 5 worked numerical examples.
+- **[`CONVENTION_MATRIX.md`](CONVENTION_MATRIX.md):** Side-by-side comparison of all 6 day-count conventions (`30_360_US_NASD`, `30E_360_EURO`, `ACT_360`, `ACT_365F`, `ACT_ACT_ISDA`, `ACT_ACT_ICMA`), February/31st edge cases, business-day rules, and stub constraints.
+- **[`TEST_VECTOR_PLAN.md`](TEST_VECTOR_PLAN.md):** Independent golden/boundary vector plan, provenance rules, and numerical tolerances.
 
-For full mathematical equations and invariants (`INV-01` through `INV-12`), see [`docs/product/PRD.md`](../product/PRD.md) Sections 5–8 and 14.
+For system invariants (`INV-01`–`INV-12`) and functional requirements, see [`docs/product/REQUIREMENTS_TRACEABILITY.md`](../product/REQUIREMENTS_TRACEABILITY.md).

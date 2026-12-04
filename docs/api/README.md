@@ -1,6 +1,6 @@
 # API and CLI Reference
 
-## Implemented CLI (Current Scaffold)
+## Implemented CLI (Phase 2)
 
 ### `indenture --version`
 
@@ -8,20 +8,23 @@ Prints the installed package version (`indenture 0.1.0`).
 
 ### `indenture status`
 
-Emits deterministic JSON describing package identity, runtime Python version, and scaffold status:
+Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`contract-compiler`).
 
-```json
-{
-  "note": "Governance and CI scaffold ready; financial calculation modules are planned.",
-  "package": "indenture",
-  "product": "Indenture",
-  "python_version": "3.12.13",
-  "status": "scaffold",
-  "version": "0.1.0"
-}
-```
+### `indenture validate --termsheet <path>`
 
-## Planned CLI Surface (PRD Section 12)
+Validates an untrusted UTF-8 JSON term sheet (enforcing strict file size, unique keys, no binary floats or non-finite decimals, and zero hidden defaults) and compiles it into an immutable canonical bond contract with a SHA-256 `convention_fingerprint`.
+
+- Exit code `0`: prints `"status": "VALID"`, `instrument_id`, `convention_fingerprint`, and `canonical_contract`.
+- Exit code `1`: prints `"status": "INVALID"` and structured typed `errors` without exposing Python stack traces.
+
+## Implemented Python Modules (Phase 2)
+
+- `indenture.domain` — Pure immutable domain contracts (`CanonicalBondContract`), enums, decimal bounds/canonicalization (`parse_strict_decimal`, `canonical_decimal_str`), and typed `IndentureError` / `ErrorCode`.
+- `indenture.provenance` — Immutable `ContractProvenance` and `FieldProvenance`.
+- `indenture.schema` — Strict Pydantic boundary schemas (`TermSheetInput`, `MarketSnapshotInput`, `ObservedDemandInput`, `OrderBookDemandInput`, `AuctionConfigInput`).
+- `indenture.compiler` — `compile_term_sheet`, `compile_term_sheet_batch`, and `compute_convention_fingerprint`.
+
+## Planned CLI Surface (Phases 3–13)
 
 The following subcommands are specified in [`docs/product/PRD.md`](../product/PRD.md) and are **not yet implemented**:
 

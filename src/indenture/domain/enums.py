@@ -1,0 +1,138 @@
+"""Explicit enumerations for Indenture financial contracts and analytics."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class InstrumentType(StrEnum):
+    """Supported Release 1 bond structures."""
+
+    FIXED_RATE_BULLET = "FIXED_RATE_BULLET"
+    ZERO_COUPON = "ZERO_COUPON"
+
+
+class DayCountConvention(StrEnum):
+    """Explicitly named Release 1 day-count conventions."""
+
+    THIRTY_360_US_NASD = "30_360_US_NASD"
+    THIRTY_E_360_EURO = "30E_360_EURO"
+    ACT_360 = "ACT_360"
+    ACT_365F = "ACT_365F"
+    ACT_ACT_ISDA = "ACT_ACT_ISDA"
+    ACT_ACT_ICMA = "ACT_ACT_ICMA"
+
+
+class GenerationDirection(StrEnum):
+    """Schedule date generation direction."""
+
+    BACKWARD = "BACKWARD"
+    FORWARD = "FORWARD"
+
+
+class StubRule(StrEnum):
+    """Explicit schedule stub rule."""
+
+    NONE = "NONE"
+    SHORT_INITIAL = "SHORT_INITIAL"
+    LONG_INITIAL = "LONG_INITIAL"
+    SHORT_FINAL = "SHORT_FINAL"
+    LONG_FINAL = "LONG_FINAL"
+
+
+class BusinessDayConvention(StrEnum):
+    """Business-day payment-date adjustment algorithms."""
+
+    UNADJUSTED = "UNADJUSTED"
+    FOLLOWING = "FOLLOWING"
+    MODIFIED_FOLLOWING = "MODIFIED_FOLLOWING"
+    PRECEDING = "PRECEDING"
+
+
+class YieldCompoundingMethod(StrEnum):
+    """Supported yield compounding models."""
+
+    NOMINAL_PERIODIC = "NOMINAL_PERIODIC"
+
+
+class QuoteBasis(StrEnum):
+    """Supported bond price quotation bases."""
+
+    PER_100_FACE = "PER_100_FACE"
+
+
+class RoundingMode(StrEnum):
+    """Explicit Decimal output rounding modes."""
+
+    ROUND_HALF_UP = "ROUND_HALF_UP"
+    ROUND_HALF_EVEN = "ROUND_HALF_EVEN"
+    ROUND_FLOOR = "ROUND_FLOOR"
+    ROUND_CEILING = "ROUND_CEILING"
+    ROUND_DOWN = "ROUND_DOWN"
+    ROUND_UP = "ROUND_UP"
+
+
+class MarketDataType(StrEnum):
+    """Supported market-data quote types."""
+
+    YIELD = "YIELD"
+    CLEAN_PRICE = "CLEAN_PRICE"
+    DIRTY_PRICE = "DIRTY_PRICE"
+
+
+class PriceBasis(StrEnum):
+    """Price basis for demand observations, order books, and targets."""
+
+    CLEAN_PRICE = "CLEAN_PRICE"
+    DIRTY_PRICE = "DIRTY_PRICE"
+
+
+class DemandEstimationMode(StrEnum):
+    """Separated demand estimation methodologies (ADR-003)."""
+
+    OBSERVED_PRICE_QUANTITY = "OBSERVED_PRICE_QUANTITY"
+    ORDERBOOK_IMPLIED = "ORDERBOOK_IMPLIED"
+
+
+class DataProvenance(StrEnum):
+    """Orthogonal provenance classification for demand inputs/outputs."""
+
+    EMPIRICAL = "EMPIRICAL"
+    SYNTHETIC_EXPERIMENT = "SYNTHETIC_EXPERIMENT"
+
+
+class ObservationType(StrEnum):
+    """Granular empirical/synthetic quantity meaning (FR-DEM-10)."""
+
+    INDICATION = "INDICATION"
+    SUBMITTED_ORDER = "SUBMITTED_ORDER"
+    ACCEPTED_BID = "ACCEPTED_BID"
+    EXECUTED_TRADE_PROXY = "EXECUTED_TRADE_PROXY"
+
+
+class OrderLimitType(StrEnum):
+    """Investor order limit specification."""
+
+    MINIMUM_YIELD = "MINIMUM_YIELD"
+    MAXIMUM_PRICE = "MAXIMUM_PRICE"
+
+
+class AuctionMethod(StrEnum):
+    """Explicit auction clearing pricing mechanisms."""
+
+    MULTIPLE_PRICE = "MULTIPLE_PRICE"
+    UNIFORM_PRICE = "UNIFORM_PRICE"
+
+
+class TieBreakingRule(StrEnum):
+    """Tie-breaking rules at marginal auction clearing levels."""
+
+    PRO_RATA = "PRO_RATA"
+    FIFO_ORDER_ID = "FIFO_ORDER_ID"
+
+
+class NonCompetitiveAllocationMode(StrEnum):
+    """Explicit auction non-competitive bid handling modes."""
+
+    NONE = "NONE"
+    CAPPED_PRO_RATA = "CAPPED_PRO_RATA"

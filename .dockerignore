@@ -44,6 +44,7 @@ docs/internal/
 docs/reference/
 docs/product/*.docx
 *.docx
+*.pdf
 agent-control/
 .agent/
 .agents/

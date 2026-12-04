@@ -1,8 +1,8 @@
 """Indenture: deterministic, convention-aware bond valuation and research system.
 
-This package currently provides the verified repository scaffold and CLI
-metadata entrypoint. The financial calculation modules defined in the product
-specification are scheduled for subsequent implementation phases.
+Currently includes strict boundary schemas, typed domain errors,
+immutable canonical contract compilation, provenance tracking, and CLI validation.
+Financial pricing, schedules, demand, ARSC, and replay modules follow in subsequent releases.
 """
 
 from __future__ import annotations
@@ -10,4 +10,4 @@ from __future__ import annotations
 __all__ = ["PROJECT_STATUS", "__version__"]
 
 __version__ = "0.1.0"
-PROJECT_STATUS = "scaffold"
+PROJECT_STATUS = "contract-compiler"

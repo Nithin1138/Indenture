@@ -1,12 +1,12 @@
 # Architecture Overview
 
-> **Status:** Modular monolith architecture partially implemented (`domain`, `provenance`, `schema`, `compiler`, `conventions`, `schedule`, `numerics`, `cashflows`, `pricing`); remaining core and orchestration layers are planned.
+> **Status:** Modular monolith architecture partially implemented (`domain`, `provenance`, `schema`, `compiler`, `conventions`, `schedule`, `numerics`, `cashflows`, `pricing`, `risk`); remaining adapter, evidence, and research layers are planned.
 
 Indenture is structured as a **modular monolith** with a pure financial calculation kernel isolated from I/O adapters, schema validation, and experimental runners.
 
 ## Dependency Direction Rules
 
-1. **Domain & Financial Core** (`domain/`, `conventions/`, `schedule/`, `numerics/`, `cashflows/`, `pricing/` active; `risk/` *planned*):
+1. **Domain & Financial Core** (`domain/`, `conventions/`, `schedule/`, `numerics/`, `cashflows/`, `pricing/`, `risk/` active):
    - Must not import CLI, filesystem, network, Pydantic, or research modules.
    - Must construct `decimal.Decimal` exclusively from strings or integers under explicit contexts.
 2. **Boundary & Trust Gate** (`schema/`, `compiler/`, `marketdata/` — *planned*):

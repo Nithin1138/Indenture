@@ -29,6 +29,12 @@ def test_core_packages_respect_acyclic_layering_and_io_isolation(repo_root: Path
         "urllib",
         "http",
         "importlib",
+        "io",
+        "sys",
+        "json",
+        "csv",
+        "tempfile",
+        "shutil",
     }
     allowed_internal_deps: dict[str, frozenset[str]] = {
         "domain": frozenset({"domain"}),
@@ -44,7 +50,16 @@ def test_core_packages_respect_acyclic_layering_and_io_isolation(repo_root: Path
             {"risk", "domain", "conventions", "schedule", "cashflows", "numerics", "pricing"}
         ),
     }
-    banned_calls = {"eval", "exec", "__import__", "getcontext", "setcontext"}
+    banned_calls = {
+        "eval",
+        "exec",
+        "__import__",
+        "getcontext",
+        "setcontext",
+        "localcontext",
+        "open",
+    }
+    banned_imported_names = {"getcontext", "setcontext", "localcontext", "float", "from_float"}
 
     def _check_internal_module(subpkg: str, module_name: str, py_file: Path) -> None:
         parts = module_name.split(".")
@@ -65,8 +80,14 @@ def test_core_packages_respect_acyclic_layering_and_io_isolation(repo_root: Path
                         _check_internal_module(subpkg, alias.name, py_file)
                 elif isinstance(node, ast.ImportFrom):
                     assert node.level == 0, f"Forbidden relative import in {py_file}"
+                    for alias in node.names:
+                        assert alias.name not in banned_imported_names, (
+                            f"Forbidden imported symbol {alias.name} in {py_file}"
+                        )
                     if node.module:
                         _check_internal_module(subpkg, node.module, py_file)
+                elif isinstance(node, ast.Attribute) and node.attr == "from_float":
+                    raise AssertionError(f"Banned attribute access .from_float in {py_file}")
                 elif isinstance(node, ast.Call):
                     if isinstance(node.func, ast.Name) and node.func.id in banned_calls:
                         raise AssertionError(f"Banned call {node.func.id} in {py_file}")

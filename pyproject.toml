@@ -93,6 +93,7 @@ markers = [
   "regression: Governance and regression tests",
   "golden: Independent golden reference vector tests",
   "conformance: Convention registry and axiom conformance tests",
+  "metamorphic: Metamorphic round-trip and perturbation consistency tests",
   "external: Tests requiring optional external services (excluded from default runs)",
 ]
 
@@ -103,3 +104,4 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
+fail_under = 85

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, DivisionByZero, InvalidOperation, Overflow
 
 from indenture.cashflows.models import CashFlowLedger
 from indenture.conventions.day_count import DEFAULT_DAY_COUNT_REGISTRY, DayCountRegistry
 from indenture.domain.contract import CanonicalBondContract
+from indenture.domain.decimals import safe_value_preview
 from indenture.domain.enums import PriceBasis
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
 from indenture.numerics.context import (
@@ -43,7 +44,7 @@ def calculate_risk_metrics(
                     field_path="bump_size",
                     message="bump_size must be strictly positive (> 0).",
                     remediation="Supply a positive yield bump (e.g. Decimal('0.0001')).",
-                    value_preview=str(bump_dec),
+                    value_preview=safe_value_preview(bump_dec),
                 )
             ]
         )
@@ -58,8 +59,37 @@ def calculate_risk_metrics(
     ctx = prepared.ctx
     m_y = prepared.compounding_frequency
 
-    y_minus = ctx.subtract(y_dec, bump_dec)
-    y_plus = ctx.add(y_dec, bump_dec)
+    try:
+        y_minus = ctx.subtract(y_dec, bump_dec)
+        y_plus = ctx.add(y_dec, bump_dec)
+    except Overflow as exc:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_COMPOUNDING_DOMAIN,
+                    field_path="bump_size",
+                    message="Yield bump arithmetic overflowed configured Decimal exponent bounds.",
+                    remediation="Supply yield and bump_size within DecimalPolicy bounds.",
+                    value_preview=safe_value_preview(bump_dec),
+                )
+            ]
+        ) from exc
+
+    if y_minus >= y_dec or y_plus <= y_dec:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path="bump_size",
+                    message=(
+                        f"bump_size={safe_value_preview(bump_dec)} is below representable ULP "
+                        f"near yield_annual={safe_value_preview(y_dec)} at prec={policy.prec}."
+                    ),
+                    remediation="Increase bump_size or policy.prec so y - h < y < y + h holds.",
+                    value_preview=safe_value_preview(bump_dec),
+                )
+            ]
+        )
 
     ev_center = evaluate_price_and_derivatives(
         prepared,
@@ -79,12 +109,11 @@ def calculate_risk_metrics(
                         "Dirty price must be positive (> 0) to normalize duration and convexity."
                     ),
                     remediation="Check yield and contractual cash flows.",
-                    value_preview=str(dirty_p),
+                    value_preview=safe_value_preview(dirty_p),
                 )
             ]
         )
 
-    # Validate y - bump inside 1 + (y - bump)/m_y > 0 domain and compute central bumps
     ev_down = evaluate_price_and_derivatives(
         prepared,
         y_minus,
@@ -100,33 +129,48 @@ def calculate_risk_metrics(
         compute_contractual=False,
     )
 
-    clean_p = ctx.subtract(dirty_p, prepared.accrued_interest.accrued_interest_per_100)
-    base = ctx.add(Decimal("1"), ctx.divide(y_dec, Decimal(m_y)))
+    try:
+        clean_p = ctx.subtract(dirty_p, prepared.accrued_interest.accrued_interest_per_100)
+        d_mac = ctx.divide(ev_center.weighted_pv_sum_per_100, dirty_p)
+        d_mod = ctx.divide(ctx.minus(ev_center.first_derivative_per_100), dirty_p)
+        conv = ctx.divide(ev_center.second_derivative_per_100, dirty_p)
 
-    d_mod = ctx.divide(ctx.minus(ev_center.first_derivative_per_100), dirty_p)
-    d_mac = ctx.multiply(d_mod, base)
-    conv = ctx.divide(ev_center.second_derivative_per_100, dirty_p)
+        p_down = ev_down.dirty_price_per_100
+        p_up = ev_up.dirty_price_per_100
+        diff_down_up = ctx.subtract(p_down, p_up)
 
-    p_down = ev_down.dirty_price_per_100
-    p_up = ev_up.dirty_price_per_100
-    diff_down_up = ctx.subtract(p_down, p_up)
+        dv01_per_100 = ctx.divide(diff_down_up, Decimal("2"))
+        dv01_down_per_100 = ctx.subtract(p_down, dirty_p)
+        dv01_contractual = ctx.multiply(
+            dv01_per_100,
+            ctx.divide(contract.face_value_per_unit, Decimal("100")),
+        )
 
-    dv01_per_100 = ctx.divide(diff_down_up, Decimal("2"))
-    dv01_down_per_100 = ctx.subtract(p_down, dirty_p)
-    dv01_contractual = ctx.divide(
-        ctx.multiply(dv01_per_100, contract.face_value_per_unit),
-        Decimal("100"),
-    )
-
-    fd_d_mod = ctx.divide(
-        diff_down_up,
-        ctx.multiply(ctx.multiply(Decimal("2"), bump_dec), dirty_p),
-    )
-    second_diff = ctx.add(ctx.subtract(p_down, ctx.multiply(Decimal("2"), dirty_p)), p_up)
-    fd_conv = ctx.divide(
-        second_diff,
-        ctx.multiply(ctx.multiply(bump_dec, bump_dec), dirty_p),
-    )
+        fd_d_mod = ctx.divide(
+            diff_down_up,
+            ctx.multiply(ctx.multiply(Decimal("2"), bump_dec), dirty_p),
+        )
+        second_diff = ctx.add(ctx.subtract(p_down, ctx.multiply(Decimal("2"), dirty_p)), p_up)
+        # Sequential division by bump_dec avoids bump_dec**2 underflow under small policy emin
+        fd_conv = ctx.divide(
+            ctx.divide(second_diff, bump_dec),
+            ctx.multiply(bump_dec, dirty_p),
+        )
+    except (Overflow, DivisionByZero, InvalidOperation) as exc:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path="bump_size",
+                    message=(
+                        "Risk or finite-difference scaling hit Decimal arithmetic bounds "
+                        f"({type(exc).__name__})."
+                    ),
+                    remediation="Inspect bump_size, face_value_per_unit, and DecimalPolicy bounds.",
+                    value_preview=safe_value_preview(bump_dec),
+                )
+            ]
+        ) from exc
 
     return RiskMetricsResult(
         instrument_id=contract.instrument_id,

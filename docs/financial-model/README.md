@@ -1,6 +1,6 @@
 # Financial Model Specification
 
-> **Status:** Mathematical specifications complete and aligned; day-count conventions (`conventions.day_count`), calendars (`conventions.calendars`), schedule compilation (`schedule.compiler`), Decimal policy (`numerics.context`), cash-flow generation (`cashflows.generator`), and baseline yield pricing (`pricing.yield_pricer`) are implemented and tested, while inverse yield solving, risk sensitivities, ARSC, and demand engines remain planned.
+> **Status:** Mathematical specifications complete and aligned; day-count conventions (`conventions.day_count`), calendars (`conventions.calendars`), schedule compilation (`schedule.compiler`), Decimal policy (`numerics.context`), cash-flow generation (`cashflows.generator`), yield pricing (`pricing.yield_pricer`), safeguarded yield solving (`pricing.yield_solver`), and risk sensitivities (`risk.metrics`) are implemented and tested, while ARSC interval certification and demand engines remain planned.
 
 ## Financial Model Specifications
 

@@ -8,7 +8,7 @@ Prints the installed package version (`indenture 0.1.0`).
 
 ### `indenture status`
 
-Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`cashflows-and-pricing`).
+Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`solver-and-risk`).
 
 ### `indenture validate --termsheet <path>`
 
@@ -27,7 +27,8 @@ Validates an untrusted UTF-8 JSON term sheet (enforcing strict file size, unique
 - `indenture.schedule` — `CouponPeriod`, `BondSchedule`, and `compile_schedule`.
 - `indenture.numerics` — `DecimalPolicy`, `DEFAULT_DECIMAL_POLICY`, `build_decimal_context`, `extract_arithmetic_flags`, `reject_float_value`, and exact `round_to_tick`.
 - `indenture.cashflows` — `CashFlowType`, `CashFlowEvent`, `CashFlowLedger`, and `generate_cash_flows`.
-- `indenture.pricing` — `AccruedInterestResult`, `CashFlowPVTrace`, `ValuationResult`, `calculate_accrued_interest`, and `price_bond_from_yield`.
+- `indenture.pricing` — `AccruedInterestResult`, `CashFlowPVTrace`, `ValuationResult`, `YieldSolveResult`, `calculate_accrued_interest`, `price_bond_from_yield`, and `solve_yield_from_price`.
+- `indenture.risk` — `RiskMetricsResult` and `calculate_risk_metrics` (Macaulay/modified duration, convexity, central-bump DV01, and FD repricing checks).
 
 ## Planned CLI Surface
 

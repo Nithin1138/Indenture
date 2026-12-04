@@ -28,12 +28,16 @@ from indenture.schedule.models import BondSchedule
 _DEFAULT_PRICE_TOLERANCE = Decimal("1e-12")
 _DEFAULT_YIELD_TOLERANCE = Decimal("1e-12")
 _DEFAULT_Y_CAP = Decimal("10000")
-_MAX_BRACKET_STEPS = 80
+_MIN_BRACKET_STEPS = 80
 _NEWTON_IMPROVEMENT_FACTOR = Decimal("0.99")
 
 
-def _validate_positive_tolerance(value: object, field_path: str) -> Decimal:
-    dec = reject_float_value(value, field_path)
+def _validate_positive_tolerance(
+    value: object,
+    field_path: str,
+    policy: DecimalPolicy,
+) -> Decimal:
+    dec = reject_float_value(value, field_path, policy=policy)
     if dec <= Decimal("0"):
         raise IndentureError(
             [
@@ -53,11 +57,13 @@ def _eval_residual(
     prepared: PreparedValuationContext,
     y_val: Decimal,
     target_dirty_per_100: Decimal,
+    *,
+    compute_derivative: bool = True,
 ) -> tuple[Decimal, Decimal]:
     ev = evaluate_price_and_derivatives(
         prepared,
         y_val,
-        compute_first_derivative=True,
+        compute_first_derivative=compute_derivative,
         compute_second_derivative=False,
         compute_contractual=False,
     )
@@ -121,6 +127,31 @@ def _build_converged_result(
     )
 
 
+def _bracket_failed_error(
+    minus_m: Decimal,
+    y_cap_dec: Decimal,
+    target_dirty: Decimal,
+    y_lo: Decimal,
+    y_hi: Decimal,
+    reason: str,
+) -> IndentureError:
+    return IndentureError(
+        [
+            ErrorDetail(
+                code=ErrorCode.SOLVER_BRACKET_FAILED,
+                field_path="target_price",
+                message=(
+                    f"Failed to bracket implied yield inside ({minus_m}, {y_cap_dec}] for dirty "
+                    f"target {safe_value_preview(target_dirty)}: {reason} "
+                    f"(last_bounds=[{safe_value_preview(y_lo)}, {safe_value_preview(y_hi)}])."
+                ),
+                remediation="Verify price target, y_cap, or policy exponent bounds.",
+                value_preview=safe_value_preview(target_dirty),
+            )
+        ]
+    )
+
+
 def solve_yield_from_price(
     contract: CanonicalBondContract,
     schedule: BondSchedule,
@@ -148,8 +179,8 @@ def solve_yield_from_price(
                 )
             ]
         )
-    price_tol = _validate_positive_tolerance(price_tolerance, "price_tolerance")
-    yield_tol = _validate_positive_tolerance(yield_tolerance, "yield_tolerance")
+    price_tol = _validate_positive_tolerance(price_tolerance, "price_tolerance", policy)
+    yield_tol = _validate_positive_tolerance(yield_tolerance, "yield_tolerance", policy)
     if (
         not isinstance(max_iterations, int)
         or isinstance(max_iterations, bool)
@@ -177,8 +208,9 @@ def solve_yield_from_price(
     ctx = prepared.ctx
     m_y = prepared.compounding_frequency
     minus_m = Decimal(-m_y)
+    bracket_steps = max(_MIN_BRACKET_STEPS, policy.prec * 4)
 
-    y_cap_dec = reject_float_value(y_cap, "y_cap")
+    y_cap_dec = reject_float_value(y_cap, "y_cap", policy=policy)
     if y_cap_dec <= minus_m:
         raise IndentureError(
             [
@@ -189,7 +221,7 @@ def solve_yield_from_price(
                         f"y_cap {y_cap_dec} must satisfy 1 + y_cap/m_y > 0 (y_cap > {minus_m})."
                     ),
                     remediation=f"Supply y_cap > {minus_m}.",
-                    value_preview=str(y_cap_dec),
+                    value_preview=safe_value_preview(y_cap_dec),
                 )
             ]
         )
@@ -223,7 +255,7 @@ def solve_yield_from_price(
                         "positive (> 0)."
                     ),
                     remediation="Supply a price target corresponding to dirty price > 0.",
-                    value_preview=str(target_dirty),
+                    value_preview=safe_value_preview(target_dirty),
                 )
             ]
         )
@@ -243,20 +275,16 @@ def solve_yield_from_price(
             ]
         )
 
-    # Establish strictly bracketing interval [y_lo, y_hi] with f(y_lo) > 0 > f(y_hi)
-    y_hi = min(Decimal("5"), y_cap_dec)
-    y_lo = min(Decimal("0"), ctx.divide(ctx.add(y_hi, minus_m), Decimal("2")))
-    f_lo, _ = _eval_residual(prepared, y_lo, target_dirty)
-    if f_lo == Decimal("0"):
+    def _endpoint_result(y_exact: Decimal) -> YieldSolveResult:
         return _build_converged_result(
             prepared,
-            y_lo,
+            y_exact,
             target_dec,
             price_basis,
             target_dirty,
             0,
-            (y_lo, y_lo),
-            f_lo,
+            (y_exact, y_exact),
+            Decimal("0"),
             Decimal("0"),
             price_tol,
             yield_tol,
@@ -265,187 +293,197 @@ def solve_yield_from_price(
             policy,
         )
 
+    # Start y_lo at 0 whenever y_cap > 0 (avoids needless deep-negative trials for m_y=12);
+    # only start negative when caller constrains y_cap <= 0.
+    y_hi = min(Decimal("5"), y_cap_dec)
+    if y_hi > Decimal("0"):
+        y_lo = Decimal("0")
+        f_lo, _ = _eval_residual(prepared, y_lo, target_dirty, compute_derivative=False)
+    else:
+        y_lo = ctx.divide(ctx.add(y_hi, minus_m), Decimal("2"))
+        if y_lo <= minus_m or y_lo >= y_hi:
+            raise _bracket_failed_error(
+                minus_m,
+                y_cap_dec,
+                target_dirty,
+                y_lo,
+                y_hi,
+                "precision exhausted constructing negative initial bracket",
+            )
+        f_lo_opt: Decimal | None = None
+        for _ in range(bracket_steps):
+            try:
+                f_lo_opt, _ = _eval_residual(prepared, y_lo, target_dirty, compute_derivative=False)
+                break
+            except IndentureError as exc:
+                if exc.details[0].code != ErrorCode.INVALID_COMPOUNDING_DOMAIN:
+                    raise
+                next_lo = ctx.divide(ctx.add(y_lo, y_hi), Decimal("2"))
+                if next_lo <= y_lo or next_lo >= y_hi:
+                    raise _bracket_failed_error(
+                        minus_m,
+                        y_cap_dec,
+                        target_dirty,
+                        y_lo,
+                        y_hi,
+                        "initial negative trial overflowed exponent bounds",
+                    ) from exc
+                y_lo = next_lo
+        if f_lo_opt is None:
+            raise _bracket_failed_error(
+                minus_m,
+                y_cap_dec,
+                target_dirty,
+                y_lo,
+                y_hi,
+                "could not evaluate finite lower bound",
+            )
+        f_lo = f_lo_opt
+
+    if f_lo == Decimal("0"):
+        return _endpoint_result(y_lo)
+
     f_hi: Decimal | None = None
     if f_lo < Decimal("0"):
         y_prev_neg = y_lo
+        f_prev_neg = f_lo
         found_lo = False
         y_overflow: Decimal | None = None
-        for _ in range(_MAX_BRACKET_STEPS):
+        for _ in range(bracket_steps):
             y_trial = ctx.divide(ctx.add(minus_m, y_lo), Decimal("2"))
             if y_trial <= minus_m or y_trial >= y_lo:
                 break
             try:
-                f_trial, _ = _eval_residual(prepared, y_trial, target_dirty)
+                f_trial, _ = _eval_residual(
+                    prepared, y_trial, target_dirty, compute_derivative=False
+                )
             except IndentureError as exc:
                 if exc.details[0].code != ErrorCode.INVALID_COMPOUNDING_DOMAIN:
                     raise
                 y_overflow = y_trial
                 break
             if f_trial == Decimal("0"):
-                return _build_converged_result(
-                    prepared,
-                    y_trial,
-                    target_dec,
-                    price_basis,
-                    target_dirty,
-                    0,
-                    (y_trial, y_trial),
-                    f_trial,
-                    Decimal("0"),
-                    price_tol,
-                    yield_tol,
-                    ["BRACKET_ENDPOINT"],
-                    day_count_registry,
-                    policy,
-                )
+                return _endpoint_result(y_trial)
             if f_trial > Decimal("0"):
                 y_hi = y_prev_neg
-                f_hi = _eval_residual(prepared, y_hi, target_dirty)[0]
+                f_hi = f_prev_neg
                 y_lo = y_trial
-                f_lo = f_trial
                 found_lo = True
                 break
             y_prev_neg = y_trial
+            f_prev_neg = f_trial
             y_lo = y_trial
 
         if not found_lo and y_overflow is not None:
             left_ovf = y_overflow
             right_fin = y_prev_neg
-            for _ in range(_MAX_BRACKET_STEPS):
+            f_right_fin = f_prev_neg
+            for _ in range(bracket_steps):
                 mid_ovf = ctx.divide(ctx.add(left_ovf, right_fin), Decimal("2"))
                 if mid_ovf <= left_ovf or mid_ovf >= right_fin:
                     break
                 try:
-                    f_mid_ovf, _ = _eval_residual(prepared, mid_ovf, target_dirty)
+                    f_mid_ovf, _ = _eval_residual(
+                        prepared, mid_ovf, target_dirty, compute_derivative=False
+                    )
                 except IndentureError as exc:
                     if exc.details[0].code != ErrorCode.INVALID_COMPOUNDING_DOMAIN:
                         raise
                     left_ovf = mid_ovf
                     continue
                 if f_mid_ovf == Decimal("0"):
-                    return _build_converged_result(
-                        prepared,
-                        mid_ovf,
-                        target_dec,
-                        price_basis,
-                        target_dirty,
-                        0,
-                        (mid_ovf, mid_ovf),
-                        f_mid_ovf,
-                        Decimal("0"),
-                        price_tol,
-                        yield_tol,
-                        ["BRACKET_ENDPOINT"],
-                        day_count_registry,
-                        policy,
-                    )
+                    return _endpoint_result(mid_ovf)
                 if f_mid_ovf > Decimal("0"):
                     y_hi = right_fin
-                    f_hi = _eval_residual(prepared, y_hi, target_dirty)[0]
+                    f_hi = f_right_fin
                     y_lo = mid_ovf
-                    f_lo = f_mid_ovf
                     found_lo = True
                     break
                 right_fin = mid_ovf
+                f_right_fin = f_mid_ovf
 
         if not found_lo:
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.SOLVER_BRACKET_FAILED,
-                        field_path="target_price",
-                        message=(
-                            f"Failed to bracket implied yield within ({minus_m}, {y_cap_dec}] "
-                            f"for dirty target {target_dirty}."
-                        ),
-                        remediation="Verify price target or policy exponent bounds.",
-                        value_preview=str(target_dirty),
-                    )
-                ]
+            raise _bracket_failed_error(
+                minus_m,
+                y_cap_dec,
+                target_dirty,
+                y_lo,
+                y_hi,
+                "target exceeds finite prices within bracketing precision/exponent bounds",
             )
 
     if f_hi is None:
-        f_hi, _ = _eval_residual(prepared, y_hi, target_dirty)
-        if f_hi == Decimal("0"):
-            return _build_converged_result(
-                prepared,
-                y_hi,
-                target_dec,
-                price_basis,
+        try:
+            f_hi, _ = _eval_residual(prepared, y_hi, target_dirty, compute_derivative=False)
+        except IndentureError as exc:
+            if exc.details[0].code != ErrorCode.INVALID_COMPOUNDING_DOMAIN:
+                raise
+            raise _bracket_failed_error(
+                minus_m,
+                y_cap_dec,
                 target_dirty,
-                0,
-                (y_hi, y_hi),
-                f_hi,
-                Decimal("0"),
-                price_tol,
-                yield_tol,
-                ["BRACKET_ENDPOINT"],
-                day_count_registry,
-                policy,
-            )
+                y_lo,
+                y_hi,
+                "upper bound evaluation overflowed exponent bounds",
+            ) from exc
+        if f_hi == Decimal("0"):
+            return _endpoint_result(y_hi)
         while f_hi > Decimal("0") and y_hi < y_cap_dec:
             y_lo = y_hi
-            f_lo = f_hi
-            next_hi = ctx.multiply(y_hi, Decimal("2")) if y_hi > Decimal("0") else Decimal("1")
+            try:
+                next_hi = ctx.multiply(y_hi, Decimal("2"))
+            except Overflow:
+                next_hi = y_cap_dec
             y_hi = min(next_hi, y_cap_dec)
-            f_hi, _ = _eval_residual(prepared, y_hi, target_dirty)
-            if f_hi == Decimal("0"):
-                return _build_converged_result(
-                    prepared,
-                    y_hi,
-                    target_dec,
-                    price_basis,
+            if y_hi <= y_lo:
+                break
+            try:
+                f_hi, _ = _eval_residual(prepared, y_hi, target_dirty, compute_derivative=False)
+            except IndentureError as exc:
+                if exc.details[0].code != ErrorCode.INVALID_COMPOUNDING_DOMAIN:
+                    raise
+                raise _bracket_failed_error(
+                    minus_m,
+                    y_cap_dec,
                     target_dirty,
-                    0,
-                    (y_hi, y_hi),
-                    f_hi,
-                    Decimal("0"),
-                    price_tol,
-                    yield_tol,
-                    ["BRACKET_ENDPOINT"],
-                    day_count_registry,
-                    policy,
-                )
+                    y_lo,
+                    y_hi,
+                    "expanded upper bound overflowed exponent bounds",
+                ) from exc
+            if f_hi == Decimal("0"):
+                return _endpoint_result(y_hi)
         if f_hi > Decimal("0"):
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.SOLVER_BRACKET_FAILED,
-                        field_path="target_price",
-                        message=(
-                            f"Implied yield exceeds y_cap={y_cap_dec} for dirty target "
-                            f"{target_dirty} (P(y_cap) > target)."
-                        ),
-                        remediation="Verify price target or raise y_cap.",
-                        value_preview=str(target_dirty),
-                    )
-                ]
+            raise _bracket_failed_error(
+                minus_m,
+                y_cap_dec,
+                target_dirty,
+                y_lo,
+                y_hi,
+                f"P(y_hi) > target up to y_cap={safe_value_preview(y_cap_dec)}",
             )
 
     # Safeguarded Newton-bisection loop preserving f(y_lo) > 0 > f(y_hi)
     c_guess = contract.coupon_rate
-    y = (
-        c_guess
-        if c_guess > Decimal("0") and y_lo < c_guess < y_hi
-        else ctx.divide(ctx.add(y_lo, y_hi), Decimal("2"))
-    )
-    f_val, fp_val = _eval_residual(prepared, y, target_dirty)
+    used_coupon_guess = c_guess > Decimal("0") and y_lo < c_guess < y_hi
+    y = c_guess if used_coupon_guess else ctx.divide(ctx.add(y_lo, y_hi), Decimal("2"))
+    f_val, fp_val = _eval_residual(prepared, y, target_dirty, compute_derivative=True)
     path: list[str] = []
 
     if f_val == Decimal("0"):
+        guess_label = "INITIAL_GUESS_EXACT" if used_coupon_guess else "BRACKET_MIDPOINT_EXACT"
         return _build_converged_result(
             prepared,
             y,
             target_dec,
             price_basis,
             target_dirty,
-            1,
+            0,
             (y, y),
             f_val,
             Decimal("0"),
             price_tol,
             yield_tol,
-            ["INITIAL_EXACT"],
+            [guess_label],
             day_count_registry,
             policy,
         )
@@ -454,6 +492,7 @@ def solve_yield_from_price(
     else:
         y_hi = y
 
+    last_step_delta = ctx.subtract(y_hi, y_lo)
     for iteration in range(1, max_iterations + 1):
         accepted_newton = False
         y_next = y
@@ -461,21 +500,30 @@ def solve_yield_from_price(
         fp_next = fp_val
 
         if fp_val != Decimal("0"):
-            y_nt = ctx.subtract(y, ctx.divide(f_val, fp_val))
-            if y_lo < y_nt < y_hi:
-                f_nt, fp_nt = _eval_residual(prepared, y_nt, target_dirty)
-                if ctx.abs(f_nt) <= ctx.multiply(_NEWTON_IMPROVEMENT_FACTOR, ctx.abs(f_val)):
-                    accepted_newton = True
-                    y_next = y_nt
-                    f_next = f_nt
-                    fp_next = fp_nt
-                    path.append("NEWTON")
+            try:
+                y_nt = ctx.subtract(y, ctx.divide(f_val, fp_val))
+                if y_lo < y_nt < y_hi:
+                    f_nt, fp_nt = _eval_residual(
+                        prepared, y_nt, target_dirty, compute_derivative=True
+                    )
+                    if ctx.abs(f_nt) <= ctx.multiply(_NEWTON_IMPROVEMENT_FACTOR, ctx.abs(f_val)):
+                        accepted_newton = True
+                        y_next = y_nt
+                        f_next = f_nt
+                        fp_next = fp_nt
+                        path.append("NEWTON")
+            except (Overflow, IndentureError) as exc:
+                if (
+                    isinstance(exc, IndentureError)
+                    and exc.details[0].code != ErrorCode.INVALID_COMPOUNDING_DOMAIN
+                ):
+                    raise
 
         if not accepted_newton:
             y_mid = ctx.divide(ctx.add(y_lo, y_hi), Decimal("2"))
             if y_mid <= y_lo or y_mid >= y_hi:
                 break
-            f_mid, fp_mid = _eval_residual(prepared, y_mid, target_dirty)
+            f_mid, fp_mid = _eval_residual(prepared, y_mid, target_dirty, compute_derivative=True)
             y_next = y_mid
             f_next = f_mid
             fp_next = fp_mid
@@ -488,14 +536,14 @@ def solve_yield_from_price(
         else:
             y_lo = y_hi = y_next
 
-        step_delta = ctx.abs(ctx.subtract(y_next, y))
+        last_step_delta = ctx.abs(ctx.subtract(y_next, y))
         bracket_width = ctx.subtract(y_hi, y_lo)
         y = y_next
         f_val = f_next
         fp_val = fp_next
 
         if ctx.abs(f_val) <= price_tol and (
-            f_val == Decimal("0") or step_delta <= yield_tol or bracket_width <= yield_tol
+            f_val == Decimal("0") or last_step_delta <= yield_tol or bracket_width <= yield_tol
         ):
             return _build_converged_result(
                 prepared,
@@ -506,7 +554,7 @@ def solve_yield_from_price(
                 iteration,
                 (y_lo, y_hi),
                 f_val,
-                step_delta,
+                last_step_delta,
                 price_tol,
                 yield_tol,
                 path,
@@ -514,19 +562,24 @@ def solve_yield_from_price(
                 policy,
             )
 
+    bracket_width = ctx.subtract(y_hi, y_lo)
     raise IndentureError(
         [
             ErrorDetail(
                 code=ErrorCode.SOLVER_NON_CONVERGENCE,
-                field_path="target_price",
+                field_path="max_iterations",
                 message=(
-                    f"Yield solver did not converge within {max_iterations} iterations "
-                    f"(final_bracket=[{y_lo}, {y_hi}], residual={f_val})."
+                    f"Yield solver failed to converge after max_iterations={max_iterations} "
+                    f"(prec={policy.prec}, price_tol={price_tol}, yield_tol={yield_tol}, "
+                    f"residual={safe_value_preview(f_val)}, "
+                    f"step_delta={safe_value_preview(last_step_delta)}, "
+                    f"bracket_width={safe_value_preview(bracket_width)}, "
+                    f"final_bracket=[{safe_value_preview(y_lo)}, {safe_value_preview(y_hi)}])."
                 ),
                 remediation=(
-                    "Inspect price_tolerance, yield_tolerance, policy.prec, or target_price."
+                    "Inspect price_tolerance, yield_tolerance, policy.prec, or max_iterations."
                 ),
-                value_preview=str(f_val),
+                value_preview=safe_value_preview(f_val),
             )
         ]
     )

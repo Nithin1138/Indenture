@@ -67,6 +67,7 @@ class DiscountEvaluation:
     dirty_consideration: Decimal
     first_derivative_per_100: Decimal
     second_derivative_per_100: Decimal
+    weighted_pv_sum_per_100: Decimal
     discount_factors: tuple[Decimal, ...]
     pvs_per_100: tuple[Decimal, ...]
     pvs_amount: tuple[Decimal, ...]
@@ -116,7 +117,10 @@ def compute_accrued_interest_with_ctx(
                 )
             ]
         )
-    if schedule.settlement_date >= schedule.periods[-1].accrual_end:
+    if schedule.settlement_date >= min(
+        schedule.periods[-1].accrual_end,
+        schedule.periods[-1].payment_date,
+    ):
         raise IndentureError(
             [
                 ErrorDetail(
@@ -413,8 +417,7 @@ def evaluate_price_and_derivatives(
     ctx = prepared.ctx
     m_y = prepared.compounding_frequency
     exact_base = Fraction(1, 1) + Fraction(y_dec) / Fraction(m_y, 1)
-    base = ctx.add(Decimal("1"), ctx.divide(y_dec, Decimal(m_y)))
-    if exact_base <= 0 or base <= Decimal("0"):
+    if exact_base <= 0:
         raise IndentureError(
             [
                 ErrorDetail(
@@ -430,6 +433,21 @@ def evaluate_price_and_derivatives(
         )
 
     try:
+        base = ctx.add(Decimal("1"), ctx.divide(y_dec, Decimal(m_y)))
+        if base <= Decimal("0"):
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_COMPOUNDING_DOMAIN,
+                        field_path="yield_annual",
+                        message=(
+                            f"Yield {y_dec} violates 1 + y/m_y > 0 for compounding frequency {m_y}."
+                        ),
+                        remediation=f"Supply annual yield y > -{m_y}.",
+                        value_preview=str(y_dec),
+                    )
+                ]
+            )
         ln_base = ctx.ln(base)
         dirty_per_100 = Decimal("0")
         dirty_amount = Decimal("0")
@@ -494,6 +512,7 @@ def evaluate_price_and_derivatives(
         dirty_consideration=dirty_amount,
         first_derivative_per_100=first_deriv,
         second_derivative_per_100=second_deriv,
+        weighted_pv_sum_per_100=first_deriv_sum,
         discount_factors=tuple(dfs),
         pvs_per_100=tuple(pvs_100),
         pvs_amount=tuple(pvs_amt),

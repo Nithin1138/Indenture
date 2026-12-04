@@ -91,6 +91,8 @@ markers = [
   "integration: End-to-end integration tests",
   "property: Hypothesis property-based tests",
   "regression: Governance and regression tests",
+  "golden: Independent golden reference vector tests",
+  "conformance: Convention registry and axiom conformance tests",
   "external: Tests requiring optional external services (excluded from default runs)",
 ]
 

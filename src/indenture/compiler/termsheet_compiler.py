@@ -395,7 +395,7 @@ def _collect_semantic_errors(parsed: TermSheetInput) -> list[ErrorDetail]:
                     value_preview=anchor.isoformat(),
                 )
             )
-        elif roll_norm is not None and roll_norm not in {"EOM", f"DAY_{anchor.day:02d}"}:
+        elif roll_norm is not None and roll_norm not in {"EOM", "DAY_31"}:
             errors.append(
                 ErrorDetail(
                     code=ErrorCode.UNSUPPORTED_CONVENTION,
@@ -408,11 +408,7 @@ def _collect_semantic_errors(parsed: TermSheetInput) -> list[ErrorDetail]:
                     value_preview=roll_norm,
                 )
             )
-    elif (
-        roll_norm is not None
-        and roll_norm.startswith("DAY_")
-        and parsed.instrument_type == InstrumentType.FIXED_RATE_BULLET
-    ):
+    elif roll_norm is not None and roll_norm.startswith("DAY_"):
         roll_day = int(roll_norm[4:])
         expected_day = min(roll_day, calendar.monthrange(anchor.year, anchor.month)[1])
         if expected_day != anchor.day:

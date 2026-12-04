@@ -1,4 +1,4 @@
-.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test test-fast audit build check run docker-build docker-test clean
+.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test test-fast audit build check run docker-build docker-test clean
 
 UV ?= uv
 
@@ -28,6 +28,12 @@ test-property:
 
 test-regression:
 	$(UV) run --locked --no-editable pytest tests/regression -m "not external"
+
+test-golden:
+	$(UV) run --locked --no-editable pytest tests/golden -m "not external"
+
+test-conformance:
+	$(UV) run --locked --no-editable pytest tests/conformance -m "not external"
 
 test:
 	$(UV) run --locked --no-editable pytest -m "not external" --cov=indenture --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=junit.xml

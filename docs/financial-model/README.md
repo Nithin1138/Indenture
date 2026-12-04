@@ -1,8 +1,8 @@
 # Financial Model Specification
 
-> **Status:** Phase 1 Mathematical Specification complete (pending independent review); code implementation begins in Phase 2+.
+> **Status:** Mathematical specifications complete and aligned; day-count conventions (`conventions.day_count`), calendars (`conventions.calendars`), and schedule compilation (`schedule.compiler`) are implemented and conformance-tested, while pricing, risk, ARSC, and demand engines remain planned.
 
-## Phase 1 Specifications
+## Financial Model Specifications
 
 - **[`MATHEMATICAL_SPECIFICATION.md`](MATHEMATICAL_SPECIFICATION.md):** Formal definitions, input domains, equations, solver rules, ARSC interval arithmetic, risk sensitivities, demand/auction mathematics, and 5 worked numerical examples.
 - **[`CONVENTION_MATRIX.md`](CONVENTION_MATRIX.md):** Side-by-side comparison of all 6 day-count conventions (`30_360_US_NASD`, `30E_360_EURO`, `ACT_360`, `ACT_365F`, `ACT_ACT_ISDA`, `ACT_ACT_ICMA`), February/31st edge cases, business-day rules, and stub constraints.

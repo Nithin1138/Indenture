@@ -1,6 +1,6 @@
 # API and CLI Reference
 
-## Implemented CLI (Phase 2)
+## Implemented CLI
 
 ### `indenture --version`
 
@@ -8,7 +8,7 @@ Prints the installed package version (`indenture 0.1.0`).
 
 ### `indenture status`
 
-Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`contract-compiler`).
+Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`conventions-and-schedule`).
 
 ### `indenture validate --termsheet <path>`
 
@@ -17,14 +17,16 @@ Validates an untrusted UTF-8 JSON term sheet (enforcing strict file size, unique
 - Exit code `0`: prints `"status": "VALID"`, `instrument_id`, `convention_fingerprint`, and `canonical_contract`.
 - Exit code `1`: prints `"status": "INVALID"` and structured typed `errors` without exposing Python stack traces.
 
-## Implemented Python Modules (Phase 2)
+## Implemented Python Modules
 
 - `indenture.domain` — Pure immutable domain contracts (`CanonicalBondContract`), enums, decimal bounds/canonicalization (`parse_strict_decimal`, `canonical_decimal_str`), and typed `IndentureError` / `ErrorCode`.
 - `indenture.provenance` — Immutable `ContractProvenance` and `FieldProvenance`.
 - `indenture.schema` — Strict Pydantic boundary schemas (`TermSheetInput`, `MarketSnapshotInput`, `ObservedDemandInput`, `OrderBookDemandInput`, `AuctionConfigInput`).
 - `indenture.compiler` — `compile_term_sheet`, `compile_term_sheet_batch`, and `compute_convention_fingerprint`.
+- `indenture.conventions` — Frozen `DayCountRegistry`, `DEFAULT_DAY_COUNT_REGISTRY` (six day-count specs + `DayCountContext` / `DayCountResult`), frozen `CalendarRegistry`, `DEFAULT_CALENDAR_REGISTRY`, `BusinessCalendar`, `adjust_date`, `advance_business_days`, and `resolve_settlement_date`.
+- `indenture.schedule` — `CouponPeriod`, `BondSchedule`, and `compile_schedule`.
 
-## Planned CLI Surface (Phases 3–13)
+## Planned CLI Surface
 
 The following subcommands are specified in [`docs/product/PRD.md`](../product/PRD.md) and are **not yet implemented**:
 

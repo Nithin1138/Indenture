@@ -26,7 +26,7 @@ This document defines the independent test vectors, tolerance policies, and inva
 
 ### 2.1 Day-Count & Leap-Year Boundary Matrix (`Phase 3`)
 1. **31st & February boundaries (`30_360_US_NASD` vs `30E_360_EURO`):**
-   - `[2025-01-29, 2025-03-31)`, `[2025-02-28, 2025-03-31)` (`eom=True` vs `eom=False`), `[2024-02-29, 2025-02-28)`, `[2024-02-29, 2024-03-31)`, and `[2024-08-31, 2025-02-28)` (`178/360` under `30_360_US_NASD` `eom=True` vs `180/360` under `30E_360_EURO`).
+   - `[2025-01-29, 2025-03-31)`, `[2025-02-28, 2025-03-31)` (`eom=True` vs `eom=False`), `[2024-02-29, 2025-02-28)`, `[2024-02-29, 2024-03-31)`, `[2024-08-31, 2025-02-28)` (`178/360` under both `30_360_US_NASD` `eom=True` and `30E_360_EURO`), and `[2025-02-28, 2025-08-31)` (`180/360` under `30_360_US_NASD` `eom=True` vs `182/360` under `30E_360_EURO`).
 2. **Leap-year crossing (`ACT_ACT_ISDA`):**
    - Single-year leap `[2024-01-01, 2024-07-01)` (`182/366`), cross-year `[2023-10-01, 2024-04-01)` (`92/365 + 91/366`), multi-year spanning leap and non-leap years `[2023-06-15, 2026-06-15)`.
 3. **ICMA reference periods (`ACT_ACT_ICMA`):**

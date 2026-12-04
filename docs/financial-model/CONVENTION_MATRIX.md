@@ -56,6 +56,6 @@
 Per RBI's educational primer (`[R4]`, `FAQView.aspx?Id=79`), Indian dated Government Securities are modelled in Indenture only as an **explicitly configured versioned example profile** (never as an implicit default):
 
 - **Coupon frequency:** Semiannual (`m = 2`)
-- **Day count (example profile):** `30E_360_EURO` (or explicitly specified `30_360` variant matching the issue's contractual terms; note `Coupon_i = F * c * alpha_i` reduces to `F * c / 2` on regular 6-month `30E_360_EURO` periods)
+- **Day count (example profile):** `30E_360_EURO` (or explicitly specified `30_360` variant matching the issue's contractual terms; note `Coupon_i = F * c * alpha_i` reduces to `F * c / 2` on regular 6-month `30E_360_EURO` periods whose boundaries do not fall in February, whereas Feb-end periods evaluate `178/360` or `179/360` and `182/360` or `181/360` unless a fixed `F * c / m` coupon-payment rule is specified)
 - **Settlement:** Explicit `settlement_lag_business_days = 1` (`T+1`) with a versioned sample `EXAMPLE_INR_CALENDAR` (labelled synthetic/sample unless verified against an official NSE/RBI holiday schedule)
 - **Auction example:** Explicit `auction_method` matching the relevant RBI issue notification (`MULTIPLE_PRICE` or `UNIFORM_PRICE`)

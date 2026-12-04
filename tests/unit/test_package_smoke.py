@@ -17,7 +17,7 @@ from indenture.cli import format_status_payload, main
 def test_package_metadata_is_defined() -> None:
     """Package exposes valid version and current implementation status."""
     assert indenture.__version__ == "0.1.0"
-    assert indenture.PROJECT_STATUS == "conventions-and-schedule"
+    assert indenture.PROJECT_STATUS == "cashflows-and-pricing"
 
 
 @pytest.mark.unit
@@ -31,7 +31,7 @@ def test_cli_status_returns_zero_and_valid_json(capsys: pytest.CaptureFixture[st
     assert payload["product"] == "Indenture"
     assert payload["package"] == "indenture"
     assert payload["version"] == indenture.__version__
-    assert payload["status"] == "conventions-and-schedule"
+    assert payload["status"] == "cashflows-and-pricing"
     assert payload == format_status_payload()
 
 

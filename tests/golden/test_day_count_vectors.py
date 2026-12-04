@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Context, Decimal
 from fractions import Fraction
 
 import pytest
@@ -67,8 +67,9 @@ def test_golden_standard_day_count_vectors(
     expected = Fraction(expected_num, expected_den)
     actual = Fraction(res.exact_numerator, res.exact_denominator)
     assert actual == expected
-    expected_dec = Decimal(expected.numerator) / Decimal(expected.denominator)
-    assert abs(res.fraction - expected_dec) <= Decimal("1e-24")
+    ctx50 = Context(prec=50, rounding=ROUND_HALF_EVEN)
+    expected_dec = ctx50.divide(Decimal(expected.numerator), Decimal(expected.denominator))
+    assert ctx50.abs(ctx50.subtract(res.fraction, expected_dec)) <= Decimal("1e-48")
 
 
 @pytest.mark.golden

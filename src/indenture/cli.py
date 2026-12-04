@@ -59,7 +59,10 @@ def format_status_payload() -> dict[str, str]:
         "python_version": (
             f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
         ),
-        "note": "Term-sheet schema compiler active; pricing and demand engines are next.",
+        "note": (
+            "Contract compiler, conventions, schedule, cash-flow, and baseline yield "
+            "pricing engines active; solver, risk, ARSC, and demand engines follow."
+        ),
     }
 
 

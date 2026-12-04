@@ -8,7 +8,7 @@ Prints the installed package version (`indenture 0.1.0`).
 
 ### `indenture status`
 
-Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`conventions-and-schedule`).
+Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`cashflows-and-pricing`).
 
 ### `indenture validate --termsheet <path>`
 
@@ -25,6 +25,9 @@ Validates an untrusted UTF-8 JSON term sheet (enforcing strict file size, unique
 - `indenture.compiler` — `compile_term_sheet`, `compile_term_sheet_batch`, and `compute_convention_fingerprint`.
 - `indenture.conventions` — Frozen `DayCountRegistry`, `DEFAULT_DAY_COUNT_REGISTRY` (six day-count specs + `DayCountContext` / `DayCountResult`), frozen `CalendarRegistry`, `DEFAULT_CALENDAR_REGISTRY`, `BusinessCalendar`, `adjust_date`, `advance_business_days`, and `resolve_settlement_date`.
 - `indenture.schedule` — `CouponPeriod`, `BondSchedule`, and `compile_schedule`.
+- `indenture.numerics` — `DecimalPolicy`, `DEFAULT_DECIMAL_POLICY`, `build_decimal_context`, `extract_arithmetic_flags`, `reject_float_value`, and exact `round_to_tick`.
+- `indenture.cashflows` — `CashFlowType`, `CashFlowEvent`, `CashFlowLedger`, and `generate_cash_flows`.
+- `indenture.pricing` — `AccruedInterestResult`, `CashFlowPVTrace`, `ValuationResult`, `calculate_accrued_interest`, and `price_bond_from_yield`.
 
 ## Planned CLI Surface
 

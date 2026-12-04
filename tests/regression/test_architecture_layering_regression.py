@@ -14,8 +14,8 @@ from indenture.schema.common import StrictSchemaModel
 
 
 @pytest.mark.regression
-def test_domain_and_provenance_have_no_framework_or_io_imports(repo_root: Path) -> None:
-    """Domain and provenance packages must avoid frameworks, I/O, or upward imports."""
+def test_core_packages_respect_acyclic_layering_and_io_isolation(repo_root: Path) -> None:
+    """Core financial layers must enforce acyclic dependencies and isolate frameworks/I/O."""
     forbidden_roots = {
         "pydantic",
         "argparse",
@@ -30,16 +30,31 @@ def test_domain_and_provenance_have_no_framework_or_io_imports(repo_root: Path) 
         "http",
         "importlib",
     }
-    forbidden_prefixes = (
-        "indenture.cli",
-        "indenture.schema",
-        "indenture.compiler",
-        "indenture.research",
-        "indenture.batch",
-    )
-    banned_calls = {"eval", "exec", "__import__"}
+    allowed_internal_deps: dict[str, frozenset[str]] = {
+        "domain": frozenset({"domain"}),
+        "provenance": frozenset({"provenance", "domain"}),
+        "conventions": frozenset({"conventions", "domain"}),
+        "schedule": frozenset({"schedule", "domain", "conventions"}),
+        "numerics": frozenset({"numerics", "domain"}),
+        "cashflows": frozenset({"cashflows", "domain", "conventions", "schedule", "numerics"}),
+        "pricing": frozenset(
+            {"pricing", "domain", "conventions", "schedule", "cashflows", "numerics"}
+        ),
+        "risk": frozenset(
+            {"risk", "domain", "conventions", "schedule", "cashflows", "numerics", "pricing"}
+        ),
+    }
+    banned_calls = {"eval", "exec", "__import__", "getcontext", "setcontext"}
 
-    for subpkg in ("domain", "provenance", "conventions", "schedule"):
+    def _check_internal_module(subpkg: str, module_name: str, py_file: Path) -> None:
+        parts = module_name.split(".")
+        assert parts[0] not in forbidden_roots, f"Forbidden import {module_name} in {py_file}"
+        if parts[0] == "indenture":
+            assert len(parts) >= 2 and parts[1] in allowed_internal_deps[subpkg], (
+                f"Forbidden layered dependency {module_name} in {py_file} ({subpkg})"
+            )
+
+    for subpkg in allowed_internal_deps:
         pkg_dir = repo_root / "src" / "indenture" / subpkg
         assert pkg_dir.is_dir(), f"Missing package directory: {pkg_dir}"
         for py_file in pkg_dir.rglob("*.py"):
@@ -47,45 +62,50 @@ def test_domain_and_provenance_have_no_framework_or_io_imports(repo_root: Path) 
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
-                        root = alias.name.split(".")[0]
-                        assert root not in forbidden_roots, (
-                            f"Forbidden import {alias.name} in {py_file}"
+                        _check_internal_module(subpkg, alias.name, py_file)
+                elif isinstance(node, ast.ImportFrom):
+                    assert node.level == 0, f"Forbidden relative import in {py_file}"
+                    if node.module:
+                        _check_internal_module(subpkg, node.module, py_file)
+                elif isinstance(node, ast.Call):
+                    if isinstance(node.func, ast.Name) and node.func.id in banned_calls:
+                        raise AssertionError(f"Banned call {node.func.id} in {py_file}")
+                    if isinstance(node.func, ast.Attribute) and node.func.attr in {
+                        "from_float",
+                        "getcontext",
+                        "setcontext",
+                    }:
+                        raise AssertionError(
+                            f"Banned attribute call .{node.func.attr} in {py_file}"
                         )
-                        assert not alias.name.startswith(forbidden_prefixes), (
-                            f"Forbidden upward import {alias.name} in {py_file}"
-                        )
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    root = node.module.split(".")[0]
-                    assert root not in forbidden_roots, (
-                        f"Forbidden import {node.module} in {py_file}"
-                    )
-                    assert not node.module.startswith(forbidden_prefixes), (
-                        f"Forbidden upward import {node.module} in {py_file}"
-                    )
-                elif (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Name)
-                    and node.func.id in banned_calls
-                ):
-                    raise AssertionError(f"Banned dynamic call {node.func.id} in {py_file}")
 
 
 @pytest.mark.regression
 def test_core_packages_contain_no_float_literals(repo_root: Path) -> None:
     """Core packages must never embed binary float literals or float(...) conversions."""
-    for subpkg in ("domain", "provenance", "schema", "compiler", "conventions", "schedule"):
+    for subpkg in (
+        "domain",
+        "provenance",
+        "schema",
+        "compiler",
+        "conventions",
+        "schedule",
+        "numerics",
+        "cashflows",
+        "pricing",
+        "risk",
+    ):
         pkg_dir = repo_root / "src" / "indenture" / subpkg
         for py_file in pkg_dir.rglob("*.py"):
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(node.value, float):
                     raise AssertionError(f"Binary float literal {node.value!r} in {py_file}")
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Name)
-                    and node.func.id == "float"
+                if isinstance(node, ast.Call) and (
+                    (isinstance(node.func, ast.Name) and node.func.id == "float")
+                    or (isinstance(node.func, ast.Attribute) and node.func.attr == "from_float")
                 ):
-                    raise AssertionError(f"float(...) conversion call in {py_file}")
+                    raise AssertionError(f"Float conversion call in {py_file}")
 
 
 def _extract_ast_names(node: ast.expr) -> list[str]:

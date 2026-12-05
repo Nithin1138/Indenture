@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from indenture.batch.id_index import DiskBackedItemIdIndex
 from indenture.batch.models import (
     DEFAULT_MAX_WORKERS,
     DEFAULT_PARALLEL_THRESHOLD,
@@ -30,6 +31,7 @@ __all__ = [
     "BatchExecutionResult",
     "BatchItemResult",
     "BatchItemSpec",
+    "DiskBackedItemIdIndex",
     "InvalidBatchManifestItem",
     "extract_observation_mappings",
     "iter_batch_chunk_valuations",

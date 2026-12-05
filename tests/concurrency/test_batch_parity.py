@@ -396,3 +396,176 @@ def test_cli_batch_lean_ndjson_streaming_supports_compact_large_scale_runs(
     err_rec = json.loads(stream_lines[-1])
     assert err_rec["record_type"] == "batch_error"
     assert err_rec["status"] == "ERROR"
+
+
+@pytest.mark.concurrency
+def test_disk_backed_id_index_maintains_bounded_memory_and_exact_uniqueness() -> None:
+    """DiskBackedItemIdIndex bounds pending RAM <= flush_threshold while keeping exact lookup."""
+    from indenture.batch import DiskBackedItemIdIndex
+
+    temp_db: Path | None = None
+    with DiskBackedItemIdIndex(flush_threshold=16) as idx:
+        temp_db = Path(idx._db_path)
+        assert temp_db.is_file()
+        for i in range(100):
+            key = f"ITEM-{i:04d}"
+            assert key not in idx
+            idx.add(key)
+            assert idx.pending_buffer_size < 16
+        assert len(idx) == 100
+        # Previously flushed items and in-buffer items both report exact membership
+        assert "ITEM-0000" in idx
+        assert "ITEM-0050" in idx
+        assert "ITEM-0099" in idx
+        assert "ITEM-MISSING" not in idx
+        # Re-adding an already flushed ID is idempotent
+        idx.add("ITEM-0000")
+        assert len(idx) == 100
+    assert temp_db is not None
+    assert not temp_db.exists()
+
+
+@pytest.mark.concurrency
+@pytest.mark.integration
+def test_ndjson_streaming_enforces_within_chunk_cross_chunk_duplicates_and_parity(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """NDJSON CLI streaming rejects within/cross-chunk duplicates & keeps error isolation/parity."""
+    items = build_mixed_batch_items(6, include_risk=False, emit_receipt=False)
+    manifest_dict = to_batch_manifest_dict(items, batch_id="NDJSON-DUP-CHECK")
+    raw_items_obj = manifest_dict["items"]
+    assert isinstance(raw_items_obj, list)
+    raw_items: list[dict[str, object]] = [dict(r) for r in raw_items_obj]
+
+    # 1. Within-chunk duplicate inside chunk 1 (chunk_size=3, items[0] and items[2] share item_id)
+    within_rows = list(raw_items[:4])
+    within_rows[2] = dict(within_rows[2], item_id=within_rows[0]["item_id"])
+    within_ndjson = tmp_path / "within_dup.ndjson"
+    within_ndjson.write_text(
+        "\n".join(json.dumps(r) for r in within_rows) + "\n",
+        encoding="utf-8",
+    )
+    within_out = tmp_path / "within_out.ndjson"
+    exit_within = main(
+        [
+            "batch",
+            "--manifest",
+            str(within_ndjson),
+            "--input-format",
+            "ndjson",
+            "--chunk-size",
+            "3",
+            "--lean",
+            "--ndjson-out",
+            "--out",
+            str(within_out),
+        ]
+    )
+    within_stdout = capsys.readouterr().out
+    assert exit_within == 1
+    assert "Duplicate batch item_id" in within_stdout
+    assert not within_out.exists()
+
+    # 2. Cross-chunk duplicate: chunk 1 item[0] vs chunk 3 invalid item[4] (chunk_size=2)
+    cross_rows = [dict(r) for r in raw_items]
+    cross_rows[4] = {
+        "item_id": cross_rows[0]["item_id"],
+        "unexpected_broken_payload": True,
+    }
+    cross_ndjson = tmp_path / "cross_dup.ndjson"
+    cross_ndjson.write_text(
+        "\n".join(json.dumps(r) for r in cross_rows) + "\n",
+        encoding="utf-8",
+    )
+    cross_out = tmp_path / "cross_out.ndjson"
+    exit_cross = main(
+        [
+            "batch",
+            "--manifest",
+            str(cross_ndjson),
+            "--input-format",
+            "ndjson",
+            "--chunk-size",
+            "2",
+            "--lean",
+            "--ndjson-out",
+            "--out",
+            str(cross_out),
+        ]
+    )
+    cross_stdout = capsys.readouterr().out
+    assert exit_cross == 1
+    assert "Duplicate batch item_id" in cross_stdout
+    assert not cross_out.exists()
+
+    # 3. Direct iter_batch_chunk_valuations rejects cross-chunk duplicates deterministically
+    from indenture.batch import iter_batch_chunk_valuations
+
+    dup_chunks = (items[:2], items[2:4], (items[0], items[4]))
+    with pytest.raises(IndentureError) as exc_dup:
+        list(iter_batch_chunk_valuations(dup_chunks, execution_mode=BatchExecutionMode.SEQUENTIAL))
+    assert exc_dup.value.details[0].code.value == "INVALID_INPUT_TYPE"
+    assert "Duplicate batch item_id" in exc_dup.value.details[0].message
+
+    # 4. Non-duplicate invalid item in NDJSON preserves error isolation & seq/pool INV-11 parity
+    isolated_rows = [dict(r) for r in raw_items]
+    isolated_rows[2] = {
+        "item_id": "ISOLATED-INVALID-02",
+        "bad_key": "rejected",
+    }
+    iso_ndjson = tmp_path / "isolated_stream.ndjson"
+    iso_ndjson.write_text(
+        "\n".join(json.dumps(r) for r in isolated_rows) + "\n",
+        encoding="utf-8",
+    )
+    seq_out = tmp_path / "seq_iso.ndjson"
+    pool_out = tmp_path / "pool_iso.ndjson"
+    exit_seq = main(
+        [
+            "batch",
+            "--manifest",
+            str(iso_ndjson),
+            "--input-format",
+            "ndjson",
+            "--mode",
+            "SEQUENTIAL",
+            "--chunk-size",
+            "2",
+            "--lean",
+            "--ndjson-out",
+            "--out",
+            str(seq_out),
+        ]
+    )
+    capsys.readouterr()
+    exit_pool = main(
+        [
+            "batch",
+            "--manifest",
+            str(iso_ndjson),
+            "--input-format",
+            "ndjson",
+            "--mode",
+            "PROCESS_POOL",
+            "--workers",
+            "2",
+            "--chunk-size",
+            "2",
+            "--lean",
+            "--ndjson-out",
+            "--out",
+            str(pool_out),
+        ]
+    )
+    capsys.readouterr()
+    assert exit_seq == 2
+    assert exit_pool == 2
+    seq_lines = [json.loads(ln) for ln in seq_out.read_text(encoding="utf-8").splitlines()]
+    pool_lines = [json.loads(ln) for ln in pool_out.read_text(encoding="utf-8").splitlines()]
+    # Item lines and counts match deterministically across SEQUENTIAL and PROCESS_POOL
+    assert seq_lines[1:-1] == pool_lines[1:-1]
+    assert seq_lines[-1]["succeeded_count"] == 5
+    assert seq_lines[-1]["failed_count"] == 1
+    assert seq_lines[3]["status"] == "FAILED"
+    assert seq_lines[3].get("receipt") is None

@@ -19,7 +19,7 @@ Indenture requires an institutional web workbench (`Next.js` + `TypeScript` fron
    - Frontend formatting converts server decimal strings cleanly for visual display (`tabular-nums`) and retains the exact string in attributes/export payloads. Any floating-point projection used by SVG/chart axes stays strictly local to visualization rendering.
 3. **Browser-Safe Inputs & Bounded Synchronous HTTP Batching:**
    - Endpoints never accept server filesystem paths from browsers; bundled samples are exposed read-only via an allow-listed `/api/v1/fixtures` catalog.
-   - Synchronous HTTP batch requests are bounded (`<= 5 MiB` body, `<= 1,000` items, concurrency-limited via `BoundedSemaphore`), while large `10k–100k` manifests run on CLI `indenture batch` using chunked NDJSON streaming in `O(chunk_size + N)` total host RAM (`O(chunk_size)` bounded worker/receipt memory plus `O(N)` 32-byte SHA-256 item-ID hashes).
+   - Synchronous HTTP batch requests are bounded (`<= 5 MiB` body, `<= 1,000` items, concurrency-limited via `BoundedSemaphore`), while large `10k–100k` manifests run on CLI `indenture batch` using chunked NDJSON streaming in **`O(chunk_size)` bounded host RAM** (`DiskBackedItemIdIndex` buffers at most `chunk_size` staging IDs in RAM and persists prior `item_id` entries to a temporary disk SQLite `WITHOUT ROWID` table capped at `1 MiB` page cache).
 4. **WCAG 2.1 AA Refined Tokens (`tokens.json`):**
    - Preserve the light-first institutional palette (`#F6F7F9`, `#FFFFFF`, `#172033`, `#244B73`, `#2C7A78`) while refining warning ink (`#8A4F09` on `#FEF6E7`, `#92540A` on `#FFFFFF`, reserving `#B7791F` for `>= 3px` graphics) and interactive control borders (`#8A94A6`, `3.06:1`) to pass WCAG 2.1 AA contrast programmatically.
 

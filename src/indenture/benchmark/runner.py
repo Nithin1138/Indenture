@@ -793,15 +793,15 @@ def render_benchmark_markdown(result: BenchmarkSuiteResult) -> str:
             "measured CPU distribution above balanced across dict traversal, `Decimal` "
             "formatting/exponentials, and schema validation, pointing to fingerprint-keyed "
             "schedule caching as the main 10x optimization for static contract quote ticks.",
-            "- **Bounded Batch & Memory Safety (`O(chunk_size + N)`):** Full-receipt monolithic "
-            "scaling (`1..10,000` with sequential vs. spawn parity) drives parent process peak RSS "
-            f"to `{result.peak_rss_kib}` KiB (`RUSAGE_SELF`) and single-worker peak RSS to "
-            f"`{result.max_worker_rss_kib}` KiB (`RUSAGE_CHILDREN`) due to materialized `~51 KB` "
-            "receipts; `N=10,000` lean vs. `N=100,000` lean isolates exact `10x` compute scaling "
-            "without full receipt allocation, and `indenture batch --lean --ndjson-out` uses "
-            "`O(chunk_size + N)` total host memory (`O(chunk_size)` bounded worker/receipt RAM "
-            "plus `O(N)` 32-byte SHA-256 `item_id` deduplication hashes up to "
-            "`MAX_BATCH_ITEMS=100,000`).",
+            "- **Bounded Batch & Memory Safety (`O(chunk_size)` host RAM):** Full-receipt "
+            "monolithic scaling (`1..10,000` with sequential vs. spawn parity) drives parent "
+            f"process peak RSS to `{result.peak_rss_kib}` KiB (`RUSAGE_SELF`) and single-worker "
+            f"peak RSS to `{result.max_worker_rss_kib}` KiB (`RUSAGE_CHILDREN`) due to "
+            "materialized `~51 KB` receipts; `N=10,000` lean vs. `N=100,000` lean isolates "
+            "exact `10x` compute scaling without full receipt allocation, and `indenture batch "
+            "--lean --ndjson-out` uses `O(chunk_size)` bounded host RAM via a temporary "
+            "disk-backed SQLite uniqueness index (`DiskBackedItemIdIndex`, 1 MiB page cache) "
+            "up to `MAX_BATCH_ITEMS=100,000`.",
         ]
     )
     return "\n".join(lines) + "\n"

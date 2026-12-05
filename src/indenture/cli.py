@@ -23,6 +23,7 @@ from indenture.batch import (
     BatchExecutionMode,
     BatchItemResult,
     BatchItemSpec,
+    DiskBackedItemIdIndex,
     InvalidBatchManifestItem,
     iter_batch_chunk_valuations,
     parse_batch_item_mapping,
@@ -890,6 +891,7 @@ def _open_ndjson_manifest_stream(
 
     line_no = 0
     item_idx = 0
+    id_index = DiskBackedItemIdIndex(flush_threshold=chunk_size)
 
     def _parse_line(raw_line: bytes, lno: int) -> dict[str, object]:
         if len(raw_line) > _MAX_NDJSON_LINE_BYTES:
@@ -925,7 +927,7 @@ def _open_ndjson_manifest_stream(
         parsed_item = parse_batch_item_mapping(
             obj,
             idx=item_idx,
-            seen_ids=None,
+            seen_ids=id_index,
             field_prefix="manifest.ndjson",
         )
         if lean_mode and isinstance(parsed_item, BatchItemSpec):
@@ -1016,6 +1018,7 @@ def _open_ndjson_manifest_stream(
                 ]
             )
     except Exception:
+        id_index.close()
         handle.close()
         raise
 
@@ -1067,6 +1070,7 @@ def _open_ndjson_manifest_stream(
                 ]
             ) from exc
         finally:
+            id_index.close()
             handle.close()
 
     return resolved_batch_id, _chunk_generator()

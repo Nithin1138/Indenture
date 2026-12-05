@@ -105,6 +105,7 @@ Every day-count function $\alpha(d_1, d_2, \text{ctx})$ evaluates the **half-ope
   - For a regular period $[d_1, d_2) = [r_0, r_1)$, $\alpha = 1/m$ exactly.
   - For a short stub strictly inside $[r_0, r_1)$, $\alpha = \frac{\Delta_{\text{act}}(d_1, d_2)}{m \cdot \Delta_{\text{act}}(r_0, r_1)}$.
   - For a long stub spanning $[r_0, r_1)$ and $[r_1, r_2)$, both coupon accrual and mid-stub accrued interest partition across the stored quasi-coupon split boundary $r_1$.
+  - *Implementation complexity note:* Because cumulative valuation invokes `ActualActualICMA.fraction` from $d_{\text{settle}}$ to each future accrual date $u_k$ over `full_reference_grid`, `ACT_ACT_ICMA` valuation scales empirically as $\Theta(P^2)$ across $P$ remaining periods (`0.59 ms` at $P=20$, `762.11 ms` at $P=1200$, `3034.17 ms` at the `2,400`-period cap).
 
 *(See [`CONVENTION_MATRIX.md`](CONVENTION_MATRIX.md) for a side-by-side comparison and the Indian G-Sec example profile.)*
 

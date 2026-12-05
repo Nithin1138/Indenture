@@ -591,6 +591,17 @@ def compile_schedule(
     periods: list[CouponPeriod] = []
     adjusted_payments: list[date] = []
     num_periods = len(unadjusted) - 1
+    if num_periods > MAX_SCHEDULE_PERIODS:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_SCHEDULE_STUB,
+                    field_path="maturity_date",
+                    message=(f"Schedule exceeds maximum supported {MAX_SCHEDULE_PERIODS} periods."),
+                    remediation="Reduce bond tenor or coupon frequency to <= 2400 periods.",
+                )
+            ]
+        )
 
     for idx in range(num_periods):
         u_start = unadjusted[idx]

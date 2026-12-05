@@ -161,8 +161,8 @@ describe("Phase 7 Batch Valuation & Research Lab", () => {
                 },
                 H4: {
                   hypothesis_id: "H4",
-                  statement: "Stress regimes degrade recovery.",
-                  status: "SUPPORTED",
+                  statement: "Clean recovery succeeds but noisy/whale stress fails.",
+                  status: "PARTIALLY_SUPPORTED",
                   falsified: false,
                   evidence_summary: "Noisy OLS fails.",
                   caveat_or_null_finding: "Noisy narrow flips sign.",

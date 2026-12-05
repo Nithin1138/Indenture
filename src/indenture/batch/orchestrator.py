@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import decimal
-import hashlib
 import multiprocessing
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -12,6 +11,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from indenture.batch.id_index import DiskBackedItemIdIndex
 from indenture.batch.models import (
     DEFAULT_MAX_WORKERS,
     DEFAULT_PARALLEL_THRESHOLD,
@@ -409,119 +409,124 @@ def iter_batch_chunk_valuations(
     workers: int = DEFAULT_MAX_WORKERS,
     parallel_threshold: int = DEFAULT_PARALLEL_THRESHOLD,
 ) -> Iterator[tuple[BatchExecutionMode, int, tuple[BatchItemResult, ...]]]:
-    """Stream batch items in O(chunk_size + N) host RAM (worker chunk + N ID hashes)."""
+    """Stream deterministic chunked batch valuations in O(chunk_size) heap RAM.
+
+    Enforces exact cross-chunk item_id uniqueness via DiskBackedItemIdIndex
+    (temporary SQLite WITHOUT ROWID index) without holding O(N) IDs in RAM.
+    """
     _validate_batch_controls(execution_mode, workers, parallel_threshold)
 
     chunk_iter = iter(chunks)
-    seen_id_hashes: set[bytes] = set()
     offset = 0
 
-    def _validated_nonempty(
-        raw_chunk: Sequence[BatchItemSpec | InvalidBatchManifestItem],
-    ) -> Sequence[BatchItemSpec | InvalidBatchManifestItem]:
-        nonlocal offset
-        if offset + len(raw_chunk) > MAX_BATCH_ITEMS:
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INPUT_FILE_ERROR,
-                        field_path="items",
-                        message=(
-                            f"Batch length ({offset + len(raw_chunk)}) exceeds bound "
-                            f"({MAX_BATCH_ITEMS})."
-                        ),
-                        remediation=f"Submit <= {MAX_BATCH_ITEMS} items per batch.",
-                    )
-                ]
-            )
-        for idx, item in enumerate(raw_chunk):
-            id_digest = hashlib.sha256(item.item_id.encode("utf-8")).digest()
-            if id_digest in seen_id_hashes:
+    with DiskBackedItemIdIndex(flush_threshold=DEFAULT_STREAM_CHUNK_SIZE) as seen_ids:
+
+        def _validated_nonempty(
+            raw_chunk: Sequence[BatchItemSpec | InvalidBatchManifestItem],
+        ) -> Sequence[BatchItemSpec | InvalidBatchManifestItem]:
+            if offset + len(raw_chunk) > MAX_BATCH_ITEMS:
                 raise IndentureError(
                     [
                         ErrorDetail(
-                            code=ErrorCode.INVALID_INPUT_TYPE,
-                            field_path=f"items[{offset + idx}].item_id",
-                            message=f"Duplicate batch item_id {item.item_id!r}.",
-                            remediation="Assign a unique item_id per item.",
+                            code=ErrorCode.INPUT_FILE_ERROR,
+                            field_path="items",
+                            message=(
+                                f"Batch length ({offset + len(raw_chunk)}) exceeds bound "
+                                f"({MAX_BATCH_ITEMS})."
+                            ),
+                            remediation=f"Submit <= {MAX_BATCH_ITEMS} items per batch.",
                         )
                     ]
                 )
-            seen_id_hashes.add(id_digest)
-        return raw_chunk
+            for idx, item in enumerate(raw_chunk):
+                if item.item_id in seen_ids:
+                    raise IndentureError(
+                        [
+                            ErrorDetail(
+                                code=ErrorCode.INVALID_INPUT_TYPE,
+                                field_path=f"items[{offset + idx}].item_id",
+                                message=f"Duplicate batch item_id {item.item_id!r}.",
+                                remediation="Assign a unique item_id per item.",
+                            )
+                        ]
+                    )
+                seen_ids.add(item.item_id)
+            return raw_chunk
 
-    first_chunk: Sequence[BatchItemSpec | InvalidBatchManifestItem] | None = None
-    second_chunk: Sequence[BatchItemSpec | InvalidBatchManifestItem] | None = None
-    for candidate in chunk_iter:
-        if not candidate:
-            continue
+        first_chunk: Sequence[BatchItemSpec | InvalidBatchManifestItem] | None = None
+        second_chunk: Sequence[BatchItemSpec | InvalidBatchManifestItem] | None = None
+        for candidate in chunk_iter:
+            if not candidate:
+                continue
+            if first_chunk is None:
+                first_chunk = _validated_nonempty(candidate)
+            else:
+                second_chunk = _validated_nonempty(candidate)
+                break
+
         if first_chunk is None:
-            first_chunk = _validated_nonempty(candidate)
-        else:
-            second_chunk = _validated_nonempty(candidate)
-            break
-
-    if first_chunk is None:
-        raise IndentureError(
-            [
-                ErrorDetail(
-                    code=ErrorCode.INVALID_INPUT_TYPE,
-                    field_path="items",
-                    message="Batch items stream cannot be empty.",
-                    remediation="Supply one or more batch items.",
-                )
-            ]
-        )
-
-    use_pool = (
-        execution_mode == BatchExecutionMode.PROCESS_POOL
-        or (
-            execution_mode == BatchExecutionMode.AUTO
-            and (second_chunk is not None or len(first_chunk) >= parallel_threshold)
-        )
-    ) and workers > 1
-
-    if not use_pool:
-        first_res = _execute_chunk_sequential(first_chunk, offset=offset)
-        offset += len(first_chunk)
-        yield BatchExecutionMode.SEQUENTIAL, 1, first_res
-        if second_chunk is not None:
-            sec_res = _execute_chunk_sequential(second_chunk, offset=offset)
-            offset += len(second_chunk)
-            yield BatchExecutionMode.SEQUENTIAL, 1, sec_res
-        for next_chunk in chunk_iter:
-            if not next_chunk:
-                continue
-            validated = _validated_nonempty(next_chunk)
-            res = _execute_chunk_sequential(validated, offset=offset)
-            offset += len(validated)
-            yield BatchExecutionMode.SEQUENTIAL, 1, res
-        return
-
-    mp_ctx = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(
-        max_workers=workers,
-        mp_context=mp_ctx,
-        initializer=_init_worker_decimal_context,
-    ) as executor:
-        first_res = _execute_chunk_pool(
-            executor, first_chunk, offset=offset, effective_workers=workers
-        )
-        offset += len(first_chunk)
-        yield BatchExecutionMode.PROCESS_POOL, workers, first_res
-        if second_chunk is not None:
-            sec_res = _execute_chunk_pool(
-                executor, second_chunk, offset=offset, effective_workers=workers
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path="items",
+                        message="Batch items stream cannot be empty.",
+                        remediation="Supply one or more batch items.",
+                    )
+                ]
             )
-            offset += len(second_chunk)
-            yield BatchExecutionMode.PROCESS_POOL, workers, sec_res
-        for next_chunk in chunk_iter:
-            if not next_chunk:
-                continue
-            validated = _validated_nonempty(next_chunk)
-            res = _execute_chunk_pool(executor, validated, offset=offset, effective_workers=workers)
-            offset += len(validated)
-            yield BatchExecutionMode.PROCESS_POOL, workers, res
+
+        use_pool = (
+            execution_mode == BatchExecutionMode.PROCESS_POOL
+            or (
+                execution_mode == BatchExecutionMode.AUTO
+                and (second_chunk is not None or len(first_chunk) >= parallel_threshold)
+            )
+        ) and workers > 1
+
+        if not use_pool:
+            first_res = _execute_chunk_sequential(first_chunk, offset=offset)
+            offset += len(first_chunk)
+            yield BatchExecutionMode.SEQUENTIAL, 1, first_res
+            if second_chunk is not None:
+                sec_res = _execute_chunk_sequential(second_chunk, offset=offset)
+                offset += len(second_chunk)
+                yield BatchExecutionMode.SEQUENTIAL, 1, sec_res
+            for next_chunk in chunk_iter:
+                if not next_chunk:
+                    continue
+                validated = _validated_nonempty(next_chunk)
+                res = _execute_chunk_sequential(validated, offset=offset)
+                offset += len(validated)
+                yield BatchExecutionMode.SEQUENTIAL, 1, res
+            return
+
+        mp_ctx = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(
+            max_workers=workers,
+            mp_context=mp_ctx,
+            initializer=_init_worker_decimal_context,
+        ) as executor:
+            first_res = _execute_chunk_pool(
+                executor, first_chunk, offset=offset, effective_workers=workers
+            )
+            offset += len(first_chunk)
+            yield BatchExecutionMode.PROCESS_POOL, workers, first_res
+            if second_chunk is not None:
+                sec_res = _execute_chunk_pool(
+                    executor, second_chunk, offset=offset, effective_workers=workers
+                )
+                offset += len(second_chunk)
+                yield BatchExecutionMode.PROCESS_POOL, workers, sec_res
+            for next_chunk in chunk_iter:
+                if not next_chunk:
+                    continue
+                validated = _validated_nonempty(next_chunk)
+                res = _execute_chunk_pool(
+                    executor, validated, offset=offset, effective_workers=workers
+                )
+                offset += len(validated)
+                yield BatchExecutionMode.PROCESS_POOL, workers, res
 
 
 def run_batch_valuations(

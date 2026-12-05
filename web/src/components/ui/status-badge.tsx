@@ -33,14 +33,30 @@ export type SemanticBadgeValue =
 function resolveTone(value: string): StatusTone {
   const upper = value.toUpperCase();
   if (
-    ["VALID", "ACCEPT", "STABLE", "VERIFIED", "SUCCEEDED", "PASS", "OK", "EMPIRICAL"].includes(
+    [
+      "VALID",
+      "ACCEPT",
+      "STABLE",
+      "VERIFIED",
+      "SUCCEEDED",
+      "PASS",
+      "OK",
+      "EMPIRICAL",
+      "SUPPORTED",
+    ].includes(
       upper
     )
   ) {
     return "success";
   }
   if (
-    ["WARN", "ROUNDING_UNRESOLVED", "UNSUPPORTED_VERSION", "SYNTHETIC_EXPERIMENT"].includes(upper)
+    [
+      "WARN",
+      "ROUNDING_UNRESOLVED",
+      "UNSUPPORTED_VERSION",
+      "SYNTHETIC_EXPERIMENT",
+      "PARTIALLY_SUPPORTED",
+    ].includes(upper)
   ) {
     return "warning";
   }

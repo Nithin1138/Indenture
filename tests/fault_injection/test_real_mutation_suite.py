@@ -1,4 +1,4 @@
-"""Real source-level mutation testing suite against live `src/indenture/` functions."""
+"""Scoped source-level mutation suite (15 targeted mutants across core `src/indenture/` paths)."""
 
 from __future__ import annotations
 

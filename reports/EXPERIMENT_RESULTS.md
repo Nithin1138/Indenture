@@ -10,31 +10,31 @@
 
 | ID | Status | Evidence Summary | Limitations / Null Qualifications |
 |---|---|---|---|
-| `H1` | **SUPPORTED** | irregular_median_dirty_error=0.040795, regular_median_dirty_error=0.003895, max_dirty_price_error_bps=76.00 | 18 structurally inconsistent perturbations (e.g. stub_rule=NONE on indivisible dates) were rejected before valuation rather than silently repriced. |
-| `H2` | **SUPPORTED** | single_factor_median_niad=0.001362, factorial_median_niad=0.025328, held_out_median_niad=0.002955, max_clearing_price_delta=0.8336 | 23/92 evaluated runs showed NIAD=0 (6 settle_direct_t0 no-ops on T+0 scenarios and 17 absorbed by discrete grid step resolution). |
-| `H3` | **SUPPORTED** | zero_under_enclosures=True, interior_early_exit_rate=100.00%, prec28_mismatches=1, prec50_mismatches=1, median_runtime_ratio_vs_fixed256=0.60x | Covers forward periodic yield-to-price path only; solver loop excluded. |
-| `H4` | **SUPPORTED** | clean_isoelastic_rel_err=0.000000, noisy_narrow_rel_err=1.1493, concentrated_stress_rel_diff=1.4062 | Synthetic recovery validates estimator behavior on controlled distributions only; empirical causal identification remains limited by endogeneity and unobserved demand shifts. |
-| `H5` | **SUPPORTED** | ABL-01 & ABL-02 demonstrate concrete leap-year and short-stub mispricing deltas alongside ABL-05 replay version gating. | Naive non-leap single-year ACT/ACT ISDA checks allow ACT/365F substitution (181/365) to survive unless cross-year leap vectors are explicitly tested. |
+| `H1` | **SUPPORTED** | irregular_median_dirty_error=0.099419, regular_median_dirty_error=0.016362, max_dirty_price_error_bps=76.00 | 18 structurally inconsistent perturbations and 19 identity NO_OP perturbations were excluded from evaluated error medians. |
+| `H2` | **SUPPORTED** | single_factor_median_niad=0.003246, factorial_median_niad=0.025175, held_out_median_niad=0.005824, max_clearing_price_delta=0.8336 | 4/73 active evaluated runs showed step-absorbed NIAD=0; 19 identity NO_OP runs were excluded. |
+| `H3` | **SUPPORTED** | zero_under_enclosures=True, interior_early_exit_rate=100.00%, prec28_mismatches=1, prec50_mismatches=1, median_runtime_ratio_vs_fixed256=0.61x | Covers forward periodic yield-to-price path only; solver loop excluded. |
+| `H4` | **PARTIALLY_SUPPORTED** | clean_isoelastic_rel_err=0.000000, noisy_narrow_rel_err=1.1493 (sign_inverted), concentrated_stress_rel_diff=0.0734 | Clean recovery succeeds on unconfounded wide-support synthetic books (<=0.04% error), whereas noisy narrow OLS fails sharply (114.93% error, positive slope inversion) and whale-concentrated books exceed 5% error (7.34% step-arc distortion); empirical causal identification remains bounded by endogeneity. |
+| `H5` | **SUPPORTED** | oracle_ok=True, leap_isda_vs_365f_detected=True, arsc_zero_under_enclosures=True, ablations_detected=5/5 (dev_scenarios=5). | Naive non-leap single-year ACT/ACT ISDA checks allow ACT/365F substitution (181/365) to survive unless cross-year leap vectors are explicitly tested. |
 
 ## 2. Convention-to-Demand (C2D) Propagation Summary (`RQ1`, `RQ2`)
 
-- **Total Perturbation Runs:** `110` (`evaluated=92`, `structurally_rejected=18`, `step_absorbed_null_niad=23`)
-- **Regular Median Dirty Price Error (per 100):** `0.003895`
-- **Irregular / Boundary Median Dirty Price Error (per 100):** `0.040795`
+- **Total Perturbation Runs:** `110` (`evaluated=73`, `structurally_rejected=18`, `step_absorbed_null_niad=4`)
+- **Regular Median Dirty Price Error (per 100):** `0.016362`
+- **Irregular / Boundary Median Dirty Price Error (per 100):** `0.099419`
 - **Max Dirty Price Error (bps):** `76.00`
-- **Single-Factor Median NIAD:** `0.001362`
-- **Factorial Median NIAD:** `0.025328`
-- **Held-Out Split Median NIAD:** `0.002955`
-- **Max NIAD / Clearing Price Delta (per 100):** `0.060270` / `0.8336`
+- **Single-Factor Median NIAD:** `0.003246`
+- **Factorial Median NIAD:** `0.025175`
+- **Held-Out Split Median NIAD:** `0.005824`
+- **Max NIAD / Clearing Price Delta (per 100):** `0.060224` / `0.8336`
 
 ## 3. Adaptive Rounding Stability Certificate (ARSC) Evaluation (`RQ3`)
 
 - **Reference Oracle Precision:** `600` digits
-- **Evaluated Cases:** `13` (`zero_under_enclosures=True`)
+- **Evaluated Cases:** `23` (`zero_under_enclosures=True`)
 - **Interior Early Exit Rate (`prec=50`):** `100.00%`
 - **Boundary Unresolved Midpoints Detected:** `1`
 - **Fixed-Precision Tick Mismatches:** `prec=28` -> `1`, `prec=50` -> `1`
-- **Median Wall-Clock Runtime Ratio (`ARSC / fixed prec=256`):** `0.60x`
+- **Median Wall-Clock Runtime Ratio (`ARSC / fixed prec=256`):** `0.61x`
 
 ## 4. Synthetic Demand Estimator Recovery (`RQ4`)
 
@@ -43,7 +43,7 @@
 | `isoelastic_clean_wide` | `OBSERVED_PRICE_QUANTITY` | `SYNTHETIC_EXPERIMENT` | `-2.5000` | `-2.5000` | `0.000000` | `0` |
 | `yield_exponential_chain_rule` | `OBSERVED_PRICE_QUANTITY` | `SYNTHETIC_EXPERIMENT` | `-4.5012` | `-4.5028` | `0.000372` | `0` |
 | `isoelastic_noisy_narrow` | `OBSERVED_PRICE_QUANTITY` | `SYNTHETIC_EXPERIMENT` | `-2.5000` | `0.3733` | `1.149320` | `1` |
-| `concentrated_whale_stress_book` | `ORDERBOOK_IMPLIED` | `SYNTHETIC_EXPERIMENT` | `-13.9913` | `-33.6667` | `1.406250` | `2` |
+| `concentrated_whale_stress_book` | `ORDERBOOK_IMPLIED` | `SYNTHETIC_EXPERIMENT` | `-2.5000` | `-2.6836` | `0.073432` | `2` |
 
 ## 5. Component Ablation Matrix (`FR-RES-05`)
 

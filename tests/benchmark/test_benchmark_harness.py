@@ -148,4 +148,5 @@ def test_api_concurrency_benchmark_measures_load_rejects_and_server_resources() 
     assert canonical["api_benchmarks"]["server_peak_rss_kib"] == ab.server_peak_rss_kib
     md = render_benchmark_markdown(res)
     assert "## 5. Concurrent HTTP API Service Benchmarks" in md
-    assert "O(chunk_size + N)" in md
+    assert "DiskBackedItemIdIndex" in md
+    assert "O(chunk_size)" in md

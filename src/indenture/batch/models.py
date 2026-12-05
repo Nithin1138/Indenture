@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableSet
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -280,7 +280,7 @@ def parse_batch_item_mapping(
     entry: object,
     *,
     idx: int,
-    seen_ids: set[str] | None = None,
+    seen_ids: MutableSet[str] | None = None,
     field_prefix: str = "manifest.items",
 ) -> BatchItemSpec | InvalidBatchManifestItem:
     """Parse one batch item JSON mapping with strict structure and error isolation."""

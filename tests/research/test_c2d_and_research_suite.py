@@ -86,10 +86,12 @@ def test_research_suite_execution_determinism_and_hypotheses() -> None:
         suite_a.arsc_study.h3_verdict.status in {"QUALIFIED", "FALSIFIED"}
     )
 
-    # Demand recovery confirms <= 5% error on clean isoelastic and degradation under stress
+    # Demand recovery confirms <= 5% error only on clean wide books & severe stress failure (>100%)
     assert suite_a.demand_study.clean_isoelastic_max_rel_error <= Decimal("0.05")
+    assert suite_a.demand_study.stress_regime_max_rel_error > Decimal("1")
     assert suite_a.demand_study.monotonic_degradation_observed is True
-    assert suite_a.demand_study.h4_verdict.status == "SUPPORTED"
+    assert suite_a.demand_study.h4_verdict.status == "PARTIALLY_SUPPORTED"
+    assert suite_a.demand_study.h4_verdict.falsified is False
 
     # Every component ablation measures non-zero safeguard sensitivity
     assert len(suite_a.ablation_study.records) == 5

@@ -2,7 +2,7 @@
 
 - **Problem:** Problem 1 — High-Precision Bond Pricing Engine
 - **Repository:** https://github.com/Nithin1138/Indenture (`main`)
-- **Candidate / Roll Number:** `[Candidate Full Name]` / `[College Roll Number]`
+- **Candidate / Roll Number:** `Isunuri Veera Nithin` / `23BCE20064`
 
 ## 1. Problem Definition
 

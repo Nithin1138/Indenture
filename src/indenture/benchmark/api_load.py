@@ -24,6 +24,7 @@ from indenture.benchmark.workloads import (
     BENCHMARK_AS_OF_ISO,
     build_mixed_batch_items,
     build_single_workloads,
+    to_batch_manifest_dict,
 )
 from indenture.numerics import DEFAULT_DECIMAL_POLICY, build_decimal_context
 
@@ -153,6 +154,35 @@ def _run_api_server_process(
     stats_q.put((cpu_elapsed_ns, peak_rss_kib))
 
 
+def _validate_api_response(
+    *,
+    status_code: int,
+    body_bytes: bytes,
+    expected_status: int,
+    items_per_request: int,
+    path: str,
+) -> bool:
+    """Verify HTTP status and canonical JSON response semantics."""
+    if status_code != expected_status:
+        return False
+    try:
+        parsed = json.loads(body_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(parsed, dict):
+        return False
+    if expected_status == 422:
+        errs = parsed.get("errors")
+        return parsed.get("status") == "ERROR" and isinstance(errs, list) and len(errs) >= 1
+    if path.endswith("/valuations/batch"):
+        return (
+            parsed.get("succeeded_count") == items_per_request
+            and parsed.get("failed_count") == 0
+            and parsed.get("total_items") == items_per_request
+        )
+    return parsed.get("status") == "SUCCEEDED"
+
+
 def _execute_concurrent_requests(
     *,
     port: int,
@@ -160,6 +190,7 @@ def _execute_concurrent_requests(
     path: str,
     body_bytes: bytes,
     expected_status: int,
+    items_per_request: int,
     concurrency: int,
     total_requests: int,
     warmup_requests: int,
@@ -185,9 +216,16 @@ def _execute_concurrent_requests(
         try:
             conn.request(method, path, body=body_bytes, headers=headers)
             resp = conn.getresponse()
-            _ = resp.read()
+            resp_body = resp.read()
             elapsed = time.perf_counter_ns() - t0
-            return elapsed, resp.status == expected_status
+            ok = _validate_api_response(
+                status_code=resp.status,
+                body_bytes=resp_body,
+                expected_status=expected_status,
+                items_per_request=items_per_request,
+                path=path,
+            )
+            return elapsed, ok
         except (http.client.HTTPException, OSError):
             with contextlib.suppress(OSError):
                 conn.close()
@@ -259,29 +297,10 @@ def _build_api_scenarios(
     batch_items_raw = build_mixed_batch_items(
         50, include_arsc=False, include_risk=False, emit_receipt=True
     )
-    batch_payload: dict[str, Any] = {
-        "manifest_version": "1.0",
-        "batch_id": "API-LOAD-50",
-        "execution_mode": "SEQUENTIAL",
-        "workers": 1,
-        "parallel_threshold": 250,
-        "items": [
-            {
-                "item_id": item.item_id,
-                "termsheet": item.termsheet,
-                "market": list(item.observations),
-                "as_of": item.as_of,
-                "policy": item.quality_policy,
-                "target_data_type": item.target_data_type.value
-                if item.target_data_type is not None
-                else None,
-                "include_arsc": item.include_arsc,
-                "include_risk": item.include_risk,
-                "emit_receipt": item.emit_receipt,
-            }
-            for item in batch_items_raw
-        ],
-    }
+    batch_payload = to_batch_manifest_dict(batch_items_raw, batch_id="API-LOAD-50")
+    batch_payload["execution_mode"] = "SEQUENTIAL"
+    batch_payload["workers"] = 1
+    batch_payload["parallel_threshold"] = 250
 
     batch_conc = max(2, concurrency // 2)
     return [
@@ -372,15 +391,17 @@ def _execute_concurrent_asgi_requests(
     path: str,
     body_bytes: bytes,
     expected_status: int,
+    items_per_request: int,
     concurrency: int,
     total_requests: int,
     warmup_requests: int,
 ) -> tuple[list[int], int, int, int]:
     """Execute concurrent full-middleware ASGI requests when TCP loopback is sandbox-blocked."""
 
-    async def _call_asgi() -> int:
+    async def _call_asgi() -> tuple[int, bytes]:
         status_code = 500
         sent = False
+        body_chunks: list[bytes] = []
         scope: dict[str, Any] = {
             "type": "http",
             "asgi": {"version": "3.0"},
@@ -411,15 +432,26 @@ def _execute_concurrent_asgi_requests(
             nonlocal status_code
             if message["type"] == "http.response.start":
                 status_code = int(message["status"])
+            elif message["type"] == "http.response.body":
+                chunk = message.get("body", b"")
+                if isinstance(chunk, bytes):
+                    body_chunks.append(chunk)
 
         await app(scope, _receive, _send)
-        return status_code
+        return status_code, b"".join(body_chunks)
 
     def _send_once() -> tuple[int, bool]:
         t0 = time.perf_counter_ns()
-        code = asyncio.run(_call_asgi())
+        code, resp_body = asyncio.run(_call_asgi())
         elapsed = time.perf_counter_ns() - t0
-        return elapsed, code == expected_status
+        ok = _validate_api_response(
+            status_code=code,
+            body_bytes=resp_body,
+            expected_status=expected_status,
+            items_per_request=items_per_request,
+            path=path,
+        )
+        return elapsed, ok
 
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
         warm_futs = [pool.submit(_send_once) for _ in range(warmup_requests)]
@@ -492,6 +524,7 @@ def run_api_concurrency_benchmark(
                 path=path,
                 body_bytes=body_bytes,
                 expected_status=exp_status,
+                items_per_request=items_per_req,
                 concurrency=sc_conc,
                 total_requests=n_req,
                 warmup_requests=min(warmup_requests, sc_conc * 2),
@@ -573,6 +606,7 @@ def run_api_concurrency_benchmark(
                 path=path,
                 body_bytes=body_bytes,
                 expected_status=exp_status,
+                items_per_request=items_per_req,
                 concurrency=sc_conc,
                 total_requests=n_req,
                 warmup_requests=min(warmup_requests, sc_conc * 2),

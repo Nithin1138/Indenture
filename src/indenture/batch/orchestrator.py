@@ -25,7 +25,7 @@ from indenture.batch.models import (
 )
 from indenture.cashflows import generate_cash_flows
 from indenture.compiler import compile_term_sheet
-from indenture.conventions import DEFAULT_CALENDAR_REGISTRY
+from indenture.conventions import resolve_contract_calendars
 from indenture.domain.decimals import canonical_output_decimal_str
 from indenture.domain.enums import MarketDataType, RoundingMode
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
@@ -199,17 +199,7 @@ def _execute_serialized_item(work: _SerializedWorkItem) -> _SerializedWorkResult
             MarketDataType(work.target_data_type) if work.target_data_type is not None else None
         )
 
-        sched_cal = DEFAULT_CALENDAR_REGISTRY.get(
-            contract.schedule.calendar_id, contract.schedule.calendar_version
-        )
-        settle_cal = (
-            DEFAULT_CALENDAR_REGISTRY.get(
-                contract.settlement.settlement_calendar_id,
-                contract.schedule.calendar_version,
-            )
-            if contract.settlement.settlement_calendar_id is not None
-            else None
-        )
+        sched_cal, settle_cal = resolve_contract_calendars(contract)
         schedule = compile_schedule(contract, sched_cal, settle_cal)
         ledger = generate_cash_flows(contract, schedule, policy=dec_policy)
         snapshot, _trust_report = build_validated_snapshot(

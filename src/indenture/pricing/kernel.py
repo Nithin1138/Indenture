@@ -16,6 +16,7 @@ from indenture.conventions.day_count import (
 from indenture.domain.contract import CanonicalBondContract
 from indenture.domain.enums import (
     DayCountConvention,
+    DiscountDateBasis,
     InstrumentType,
     YieldCompoundingMethod,
 )
@@ -348,7 +349,22 @@ def prepare_valuation_context(
                 ]
             )
         target_date: date
+        explicit_basis = yc.discount_date_basis
         if yc.time_basis == DayCountConvention.ACT_ACT_ICMA:
+            if explicit_basis == DiscountDateBasis.ADJUSTED_PAYMENT_DATE:
+                raise IndentureError(
+                    [
+                        ErrorDetail(
+                            code=ErrorCode.UNSUPPORTED_CONVENTION,
+                            field_path="yield_convention.discount_date_basis",
+                            message=(
+                                "ACT_ACT_ICMA yield discounting requires UNADJUSTED_ACCRUAL_DATE "
+                                "and cannot be paired with ADJUSTED_PAYMENT_DATE."
+                            ),
+                            remediation="Omit discount_date_basis or set UNADJUSTED_ACCRUAL_DATE.",
+                        )
+                    ]
+                )
             if u_end <= schedule.settlement_date:
                 raise IndentureError(
                     [
@@ -365,6 +381,23 @@ def prepare_valuation_context(
                 )
             target_date = u_end
             tau_ctx = icma_ctx
+        elif explicit_basis == DiscountDateBasis.UNADJUSTED_ACCRUAL_DATE:
+            if u_end <= schedule.settlement_date:
+                raise IndentureError(
+                    [
+                        ErrorDetail(
+                            code=ErrorCode.AMBIGUOUS_SETTLEMENT_ON_PAYMENT_BOUNDARY,
+                            field_path="settlement",
+                            message=(
+                                "Remaining cash flow accrual_end precedes or equals "
+                                "settlement_date under UNADJUSTED_ACCRUAL_DATE discounting."
+                            ),
+                            remediation="Compile schedule via compile_schedule before pricing.",
+                        )
+                    ]
+                )
+            target_date = u_end
+            tau_ctx = non_icma_ctx
         else:
             target_date = p_date
             tau_ctx = non_icma_ctx

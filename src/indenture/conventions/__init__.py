@@ -8,6 +8,7 @@ from indenture.conventions.calendars import (
     CalendarRegistry,
     adjust_date,
     advance_business_days,
+    resolve_contract_calendars,
     resolve_settlement_date,
 )
 from indenture.conventions.day_count import (
@@ -33,5 +34,6 @@ __all__ = [
     "DayCountSpec",
     "adjust_date",
     "advance_business_days",
+    "resolve_contract_calendars",
     "resolve_settlement_date",
 ]

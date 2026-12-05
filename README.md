@@ -8,7 +8,18 @@
 [![Security](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Project Status:** **Release Candidate (`v0.1.0`) — Engine, FastAPI HTTP Adapter, Next.js Web Workbench & Evaluation Verified** (canonical contract compiler, convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded intervals, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded solver, risk analytics, forward ARSC certificates & 600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 receipts, version-aware deterministic replay, full CLI `validate`/`price`/`replay`/`verify`/`demand observed`/`demand orderbook`/`batch`/`benchmark`/`research run`/`evaluate`, thin FastAPI HTTP adapter & OpenAPI `/api/v1/*`, 8-route Next.js 15 institutional web application under `web/`, committed sample `fixtures/`, all 12 named system invariants `INV-01`–`INV-12`, differential/adversarial/fault-injection suites, verified [EXPERIMENT_RESULTS.md](reports/EXPERIMENT_RESULTS.md) & [BENCHMARK_RESULTS.md](reports/BENCHMARK_RESULTS.md), and 8-section [SUBMISSION.md](SUBMISSION.md)).
+> **Project Status:** **Release Candidate (`v0.1.0`) — Engine, FastAPI HTTP Adapter, Next.js Web Workbench & Evaluation Verified** (canonical contract compiler, convention/calendar registries + inline `holidays`, six verified day-count implementations, explicit `discount_date_basis`, schedule compiler, Decimal policy, outward-rounded intervals, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded solver, risk analytics, forward ARSC certificates & 600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 receipts, version-aware deterministic replay, lossless UTF-8 JSON number parsing at CLI/HTTP boundaries, full CLI including `--lean` & streamed `--ndjson-out` batch up to `100,000` bonds, thin FastAPI HTTP adapter & OpenAPI `/api/v1/*`, 8-route Next.js 15 institutional web application under `web/`, all 12 named system invariants `INV-01`–`INV-12`, verified [EXPERIMENT_RESULTS.md](reports/EXPERIMENT_RESULTS.md) & [BENCHMARK_RESULTS.md](reports/BENCHMARK_RESULTS.md), and 8-section [SUBMISSION.md](SUBMISSION.md)).
+
+## Quick Start (One-Command Docker & Local Evaluation)
+
+```bash
+# Containerized offline evaluation (Python engine only, non-root, <=180s)
+docker build -t indenture . && docker run --rm indenture
+
+# Local locked evaluation from uv.lock
+uv sync --locked --all-groups --no-editable
+uv run --locked --no-editable indenture evaluate
+```
 
 ---
 
@@ -28,7 +39,7 @@ Fixed-income valuation pipelines frequently fail not because basic present-value
 
 - **Packaged Python 3.12+ distribution** (`indenture`) using `pyproject.toml` and a pinned `uv.lock` lockfile.
 - **Pure domain models, typed errors & provenance** (`indenture.domain`, `indenture.provenance`): Immutable `CanonicalBondContract`, strict ASCII `Decimal` validation rejecting binary floats and non-finite/oversized values, and structured `IndentureError` codes.
-- **Term-sheet, market-snapshot & demand schemas** (`indenture.schema`): Strict Pydantic boundary validation forbidding unknown fields and implicit defaults.
+- **Term-sheet, market-snapshot & demand schemas** (`indenture.schema`, `indenture.json_boundary`): Strict Pydantic boundary validation forbidding unknown fields, NaN/Infinity, and in-memory Python `float`s (`FLOAT_INPUT_FORBIDDEN`), while losslessly parsing UTF-8 JSON decimal tokens at CLI/HTTP boundaries, emitting explicit warnings if optional `schema_version`/`provenance` envelope keys are omitted, and allowing explicit inline `schedule.holidays`.
 - **Canonical contract compiler & CLI** (`indenture.compiler`, `indenture status`, `indenture validate`, `indenture price`, `indenture replay`, `indenture verify`, `indenture --version`): Deterministic `convention_fingerprint` hashing, item-isolated batch compilation, explicit policy gating, and offline receipt valuation/verification without network access.
 - **Convention registries, calendars & six day counts** (`indenture.conventions`): Frozen `DayCountRegistry` and `CalendarRegistry`, `WEEKEND_ONLY` and labelled sample `EXAMPLE_INR_CALENDAR` calendars, business-day adjustments, `T+k` settlement lags, and conformance-tested `30_360_US_NASD`, `30E_360_EURO`, `ACT_360`, `ACT_365F`, `ACT_ACT_ISDA`, and `ACT_ACT_ICMA` implementations under isolated exact/Decimal arithmetic.
 - **Bond schedule compiler** (`indenture.schedule`): Forward/backward compilation, `EOM` and `DAY_DD` clamping, short/long initial and final stubs, nominal reference grids, `min(u_N, p_N)` maturity checks, and symmetric intermediate payment-boundary guards.
@@ -203,7 +214,7 @@ make test-research       # C2D, ARSC, demand recovery, ablation & CLI research t
 make test-concurrency    # Sequential vs process-pool INV-11 parity & error isolation tests
 make test-benchmark      # Latency percentiles, scaling parity & cProfile harness tests
 make test-api            # FastAPI OpenAPI & HTTP adapter endpoint tests
-make bench               # Full standard benchmark suite (1..10,000 bonds) -> experiments/output/
+make bench               # Standard scaling benchmark (1..10,000; pass --include-100k for lean 100k)
 make test                # Full deterministic suite + coverage XML/JUnit XML
 make audit             # Dependency vulnerability scan (pip-audit)
 make build             # Build wheel/sdist and run twine metadata checks

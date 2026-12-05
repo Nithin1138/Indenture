@@ -8,7 +8,7 @@ from typing import Any
 
 from indenture.cashflows import generate_cash_flows
 from indenture.compiler import compile_term_sheet
-from indenture.conventions import DEFAULT_CALENDAR_REGISTRY
+from indenture.conventions import resolve_contract_calendars
 from indenture.demand import (
     SamePriceAggregationMode,
     build_orderbook_demand_curve,
@@ -226,17 +226,7 @@ def execute_orderbook_demand(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
     as_of_dt = _parse_optional_as_of(raw_payload.get("as_of"))
     compiled = compile_term_sheet(raw_ts)
     contract = compiled.contract
-    sched_cal = DEFAULT_CALENDAR_REGISTRY.get(
-        contract.schedule.calendar_id, contract.schedule.calendar_version
-    )
-    settle_cal = (
-        DEFAULT_CALENDAR_REGISTRY.get(
-            contract.settlement.settlement_calendar_id,
-            contract.schedule.calendar_version,
-        )
-        if contract.settlement.settlement_calendar_id is not None
-        else None
-    )
+    sched_cal, settle_cal = resolve_contract_calendars(contract)
     sched = compile_schedule(contract, sched_cal, settle_cal)
     ledger = generate_cash_flows(contract, sched)
     ob_input = parse_orderbook_demand(raw_book)

@@ -1,49 +1,49 @@
 # Indenture — Challenge Submission
 
 - **Problem:** Problem 1 — High-Precision Bond Pricing Engine
-- **Repository:** https://github.com/Nithin1138/Indenture (`main`)
-- **Candidate / Roll Number:** `Isunuri Veera Nithin` / `23BCE20064`
+- **Repository:** https://github.com/Nithin1138/Indenture (`main`; target commit SHA recorded on push before `2026-12-06T17:00+05:30`)
+- **Candidate / Institute / Roll Number:** `Isunuri Veera Nithin` / `VIT` / `23BCE20064`
 
 ## 1. Problem Definition
 
-Fixed-income valuation fails when contractual conventions—day counts (`ACT/ACT ICMA`, `ACT/ACT ISDA`, `30/360 US`, `30E/360`), unadjusted accrual dates versus adjusted payments, stubs, settlement lags, and compounding bases—are silently defaulted inside opaque pricing calls. Downstream reservation prices and demand elasticity inherit these upstream errors. **Indenture** enforces strict contract interpretation, explicit `Decimal` numerics, SHA-256 receipts, deterministic concurrency, and Convention-to-Demand (C2D) research over Release 1 fixed-rate bullet and zero-coupon bonds.
+Fixed-income valuation fails when conventions—day counts (`ACT/ACT ICMA`, `ACT/ACT ISDA`, `30/360 US`, `30E/360`), unadjusted accrual dates versus business-day-adjusted payments, stubs, settlement lags, and compounding bases—are silently defaulted inside pricing calls. Downstream reservation prices and elasticity inherit those errors. **Indenture** enforces strict contract interpretation, Python `Decimal` numerics, SHA-256 receipts, deterministic concurrency, and Convention-to-Demand (`C2D`, measuring how convention changes shift prices and auction demand) research over Release 1 bullet and zero-coupon bonds.
 
 ## 2. Solution Approach with usecase
 
-An analyst or institutional batch submits UTF-8 term sheets, market quotes, and explicit staleness/unit policies (`no hidden defaults`):
-1. Strict Pydantic schemas reject binary `float`s, `NaN`/`Infinity`, unknown fields, and implicit defaults, compiling an immutable canonical contract (`convention_fingerprint`).
-2. Frozen day-count and calendar registries compile unadjusted accrual schedules and adjusted payment dates.
-3. Validated quotes gate through `ACCEPT`/`WARN`/`REJECT`, binding one SHA-256 snapshot to periodic pricing, safeguarded Newton-bisection yield solving, analytical/FD risk metrics, and optional Adaptive Rounding Stability Certificates (ARSC).
-4. Orthogonal `OBSERVED_PRICE_QUANTITY` (arc/log-log OLS) and `ORDERBOOK_IMPLIED` (kernel mapping, stepwise cumulative curve, Hamilton clearing) pipelines label `SYNTHETIC_EXPERIMENT` vs. `EMPIRICAL` provenance explicitly.
+An analyst submits UTF-8 term sheets, market quotes, and explicit staleness/unit policies:
+1. Strict schemas tokenize raw JSON decimal numbers losslessly into `Decimal`, reject Python binary `float`s (`FLOAT_INPUT_FORBIDDEN`), `NaN`/`Infinity`, unknown fields, and silent convention defaults (emitting warnings if optional envelope keys `schema_version`/`provenance` are omitted), compiling an immutable canonical contract (`convention_fingerprint`).
+2. Frozen day-count and calendar registries—plus optional inline `schedule.holidays`—compile accrual/payment dates, with explicit `discount_date_basis` (`ADJUSTED_PAYMENT_DATE` vs. `UNADJUSTED_ACCRUAL_DATE`).
+3. Validated quotes gate through `ACCEPT`/`WARN`/`REJECT`, binding one SHA-256 snapshot to periodic pricing, safeguarded Newton-bisection yield solving, analytical/FD risk metrics, and optional Adaptive Rounding Stability Certificates (`ARSC`, outward-rounded interval escalation across `50..256` digits).
+4. Orthogonal `OBSERVED_PRICE_QUANTITY` (arc/OLS) and `ORDERBOOK_IMPLIED` (pricing-kernel curve plus largest-remainder **Hamilton lot allocation**) pipelines label `SYNTHETIC_EXPERIMENT` vs. `EMPIRICAL` provenance explicitly.
 5. Receipts seal canonical stage hashes for deterministic offline replay (`VERIFIED`, `MISMATCH`, `UNSUPPORTED_VERSION`).
 
 ## 3. User Interface Design wherever applicable
 
-Indenture ships both an offline deterministic JSON CLI (`validate`, `price`, `replay`, `verify`, `batch`, `benchmark`, `demand observed`, `demand orderbook`, `research run`, `evaluate` in `~1.79s`) and a locally hosted 8-route institutional Next.js web workbench (`/workspace/{pricing,demand,verify,batch,research,docs}` with light/dark themes and zero client-side financial math) backed strictly by a FastAPI HTTP adapter (`src/indenture/api/`). The web UI is not publicly deployed or hosted by `Dockerfile`, which executes the Python engine only. Failed items emit typed errors and block receipts.
+Indenture provides an offline deterministic CLI (`validate`, `price`, `replay`, `verify`, `batch` with `--lean` and streamed `--ndjson-out`, `benchmark`, `demand observed`, `demand orderbook`, `research run`, `evaluate`) and a local 8-route Next.js workbench (`/workspace/{pricing,demand,verify,batch,research,docs}`) backed by FastAPI (`src/indenture/api/`, zero client financial math). The web UI runs locally only and is excluded from `Dockerfile`. Failed items return typed errors without receipts.
 
 ## 4. System Architecture & Technical Approach
 
-Four layered packages enforce acyclic dependencies via AST regression tests:
-- **Core Kernel (`domain`, `conventions`, `schedule`, `numerics`, `marketdata`, `cashflows`, `pricing`, `risk`, `demand`):** Explicit `Decimal` contexts from strings/ints (`prec=50`, `ROUND_HALF_EVEN`, trapped exceptions), outward-rounded rational intervals (`DecimalInterval`), exact Fraction tick rounding (`round_to_tick`), and adaptive precision escalation (`50..256`) distinguishing `STABLE` quotes from midpoint `ROUNDING_UNRESOLVED`.
-- **Boundary Validation (`schema`, `compiler`):** Caps input bytes (`5 MiB`), exponents (`[-64, 64]`), and rejects duplicate keys.
-- **Evidence & Batch (`receipts`, `replay`, `batch`):** Pure-Python canonical JSON (`_SAFE_ASCII_JSON_RE` fast-path) and `spawn` `ProcessPoolExecutor` initializing per-worker `Decimal` contexts.
-- **Research & Benchmarks (`research`, `benchmark`):** Seeded C2D propagation (`110` runs), 600-digit oracle audits, and `ABL-01`–`ABL-05` ablations.
+Four layered packages enforce acyclic dependencies via AST tests:
+- **Core Kernel (`domain`, `conventions`, `schedule`, `numerics`, `marketdata`, `cashflows`, `pricing`, `risk`, `demand`):** Isolated `Decimal` contexts (`prec=50`, `ROUND_HALF_EVEN`, trapped signals), outward intervals (`DecimalInterval`), `Fraction` tick rounding, and ARSC (`STABLE` vs. `ROUNDING_UNRESOLVED`).
+- **Adapters (`json_boundary`, `schema`, `compiler`, `api`, `cli`):** Lossless JSON tokenization, `5 MiB` file / `512 MiB` NDJSON stream bounds, and bounded exponents (`[-64, 64]`).
+- **Evidence & Batch (`receipts`, `replay`, `batch`):** Pure-Python canonical JSON and `spawn` `ProcessPoolExecutor` initializing per-worker `Decimal` contexts (`INV-11` sequential/pool parity).
+- **Research & Benchmarks (`research`, `benchmark`):** Seeded `C2D` (`110` runs), `600`-digit oracle audits, and `ABL-01`–`ABL-05` ablations.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-All twelve invariants (`INV-01`–`INV-12`) carry regression tests (`180` backend tests, `89.70%` coverage) alongside first-principles `Fraction`/500-digit differential checks, `14/14` defect killers, `26` frontend Vitest tests, Playwright live E2E tests covering `12` workflows (`0` npm/Python audit advisories), and adversarial inputs (symlinks/`O_NOFOLLOW`, malformed UTF-8, extreme tenors/yields, `+10^-60` ties, and batch-isolated float failures). Spawned workers use primitive pickle-safe IPC and independent `Decimal` initialization (`INV-11` verified under poisoned parent `prec=4` contexts).
+All twelve invariants (`INV-01`–`INV-12`) carry regression tests (**`186` backend tests**, **`89.40%` coverage**) alongside `Fraction`/500-digit differential checks, published Excel `PRICE=94.63436162` & ISDA `30U/360` golden vectors, `14/14` defect killers, `26` frontend Vitest tests, Playwright live E2E (`4` specs covering `12` workflows), `0` npm/Python audit advisories, and adversarial symlink/`O_NOFOLLOW`, malformed UTF-8, extreme yield, and `+10^-60` tie tests.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-Measured locally on Darwin-27.2.0 (`arm64`, 10 logical CPUs, Python `3.12.13`, `uv.lock`):
-- **Single-Bond Warm Latency (`5Y USD 30/360`):** `0.448 ms` kernel-only (`2,233.2 val/s`), `1.224 ms` with SHA-256 receipt (`817.1 val/s`), `1.917 ms` with receipt + ARSC (`521.6 val/s`).
-- **Spawn Batch Scaling (`1..10,000` mixed bonds, `4` workers):** Pool startup measures `132.91 ms`; empirical break-even occurs at `N >= 250` (`390.98 ms` seq vs. `270.45 ms` pool, `1.45x`), reaching `16,381.03 ms` seq (`610.5 val/s`) vs. `6,123.89 ms` pool (`1,632.9 val/s`, `2.67x`) at `N=10,000` with `INV-11` parity.
-- **C2D Impact:** Convention swaps reached `76.00 bps` dirty price error, `0.060270` NIAD, and `0.8336` clearing delta; short-stub ablation (`ABL-02`) mispriced initial coupons by `1.8025` per `100`.
+Measured locally on `Darwin-27.2.0` (`arm64`, 10 logical CPUs, Python `3.12.13`, `uv.lock`):
+- **Single-Bond Warm (`5Y USD 30/360`):** `0.457 ms` kernel-only (`2,188.9 val/s`), `1.254 ms` with receipt (`797.3 val/s`), `2.317 ms` with receipt + ARSC (`431.6 val/s`).
+- **Batch Scaling (`4` workers, `INV-11` verified):** Startup `154.08 ms`, break-even `N >= 250` (`451.09 ms` seq vs. `303.94 ms` pool, `1.48x`); `N=10,000` full receipts (`16,824.22 ms` / `594.4 val/s` seq vs. `6,829.77 ms` / `1,464.2 val/s` pool, `2.46x`); `N=100,000` lean streamed (`55,258.32 ms` / `1,809.7 val/s` seq vs. `18,758.21 ms` / `5,331.0 val/s` pool, `2.95x`).
+- **C2D Impact:** Convention swaps reached `76.00 bps` dirty price shift, `0.060270` `NIAD` (Normalized Integrated Absolute Demand difference), and `0.8336` clearing delta; short-stub ablation (`ABL-02`) mispriced initial coupons by `1.8025` per `100`.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-Scope excludes FRNs, callables/putables, ex-coupon trading, live feeds, and cryptographic signatures (`SHA-256` proves integrity against trusted digests only). `cProfile` revealed `_encode_json_string` consumed `37.72%` self time; our exact-parity `_SAFE_ASCII_JSON_RE` fast-path cut it to `4.89%`, nearly doubling sequential throughput. Remaining 10x hotspots sit in schedule compilation and schema checks, suited to `convention_fingerprint`-keyed read-only caching; `MAX_BATCH_ITEMS=100,000` bounds memory. Digest-pinned `Dockerfile` (`python:3.12-slim-bookworm@sha256:44cf1793...`, `uv:0.11.13@sha256:841c8e6f...`) passes `make docker-test` (`~2.43s–2.53s` container evaluation, `python 3.12.16`, non-root).
+Scope excludes FRNs, callables/putables, ex-coupon trading, live feeds, and cryptographic signatures. In `reports/BENCHMARK_RESULTS.md`, top `cProfile` hotspots are `canonical_json_encode` (`15.26%`), `decimals.py:<genexpr>` (`6.82%`), `Decimal.exp` (`6.49%`), and `isinstance` (`6.21%`). Full `~51 KB` per-item receipts prioritize auditability; `--lean --ndjson-out` omits embedded receipts to stream up to `MAX_BATCH_ITEMS=100,000`. Digest-pinned non-root `Dockerfile` passes `make docker-test` (`<=180s`).
 
 ## 8. AI Assistance Audit Log (Mandatory)
 
-Claude/Antigravity coding and audit subagents drafted modules and reviews under strict human orchestration. Three concrete issues were caught and fixed through verification: (1) early Phase 1 `ACT_ACT_ICMA` stub discounting used `n_i + w_i`; independent review corrected it to anchored quasi-coupon sum `m * alpha_ICMA`; (2) passing `MappingProxyType` mappings to `spawn` workers broke pickling; replaced with primitive `_SerializedWorkItem` IPC; (3) Phase 12 benchmark fixtures omitted `SHORT_INITIAL` `BACKWARD` direction and failed validation cleanly once strengthened `succeeded_count == batch_size` assertions ran. All reported metrics come directly from executed runs.
+Coding/audit subagents assisted under human verification. Four real defects were diagnosed and resolved: (1) early `ACT_ACT_ICMA` discounting used `n_i + w_i`; math review fixed it to anchored `m * alpha_ICMA`; (2) `MappingProxyType` broke `spawn` pickling, replaced with `_SerializedWorkItem`; (3) benchmark fixtures omitted `SHORT_INITIAL` `BACKWARD` direction until tests failed; (4) external testing exposed that rejecting raw JSON decimal numbers (`0.055`) and omitted optional `schema_version`/`provenance` bounced valid inputs, resolved via lossless JSON tokenization while keeping Python `float` rejection (`FLOAT_INPUT_FORBIDDEN`). Metrics reflect executed runs.

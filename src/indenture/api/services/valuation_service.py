@@ -8,7 +8,7 @@ from typing import Any
 from indenture.batch.models import parse_aware_iso_timestamp
 from indenture.cashflows import generate_cash_flows
 from indenture.compiler import compile_term_sheet
-from indenture.conventions import DEFAULT_CALENDAR_REGISTRY
+from indenture.conventions import resolve_contract_calendars
 from indenture.domain.canonical import canonical_json_encode
 from indenture.domain.decimals import canonical_output_decimal_str
 from indenture.domain.enums import MarketDataType
@@ -67,6 +67,7 @@ def validate_termsheet_dict(raw_termsheet: Mapping[str, Any]) -> dict[str, Any]:
             "convention_fingerprint": None,
             "canonical_contract": None,
             "provenance": None,
+            "warnings": [],
             "errors": [detail.to_dict() for detail in exc.details],
         }
     return {
@@ -79,6 +80,7 @@ def validate_termsheet_dict(raw_termsheet: Mapping[str, Any]) -> dict[str, Any]:
             "source_reference": compiled.provenance.source_reference,
             "field_sources_count": len(compiled.provenance.field_sources),
         },
+        "warnings": list(compiled.warnings),
         "errors": [],
     }
 
@@ -99,17 +101,7 @@ def price_single_bond(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
     quality_policy = parse_quality_policy_mapping(raw_pol)
 
     contract = compiled.contract
-    schedule_cal = DEFAULT_CALENDAR_REGISTRY.get(
-        contract.schedule.calendar_id, contract.schedule.calendar_version
-    )
-    settlement_cal = (
-        DEFAULT_CALENDAR_REGISTRY.get(
-            contract.settlement.settlement_calendar_id,
-            contract.schedule.calendar_version,
-        )
-        if contract.settlement.settlement_calendar_id is not None
-        else None
-    )
+    schedule_cal, settlement_cal = resolve_contract_calendars(contract)
     schedule = compile_schedule(contract, schedule_cal, settlement_cal)
     ledger = generate_cash_flows(contract, schedule)
     snapshot, _ = build_validated_snapshot(
@@ -248,6 +240,15 @@ def price_single_bond(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
                 contract.yield_convention.compounding_frequency_per_year
             ),
             "yield_time_basis": contract.yield_convention.time_basis.value,
+            "discount_date_basis": (
+                contract.yield_convention.discount_date_basis.value
+                if contract.yield_convention.discount_date_basis is not None
+                else (
+                    "UNADJUSTED_ACCRUAL_DATE"
+                    if contract.yield_convention.time_basis.value == "ACT_ACT_ICMA"
+                    else "ADJUSTED_PAYMENT_DATE"
+                )
+            ),
         },
         "trust_gate": {
             "snapshot_id": snapshot.snapshot_id,
@@ -326,6 +327,7 @@ def price_single_bond(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
         },
         "risk_metrics": risk_dict,
         "arsc_certificate": arsc_dict,
+        "warnings": list(compiled.warnings),
         "receipt": receipt.to_canonical_dict(),
         "receipt_canonical_json": canonical_json_encode(receipt.to_canonical_dict()),
     }

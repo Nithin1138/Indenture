@@ -55,6 +55,13 @@ class YieldCompoundingMethod(StrEnum):
     NOMINAL_PERIODIC = "NOMINAL_PERIODIC"
 
 
+class DiscountDateBasis(StrEnum):
+    """Explicit target date used for periodic yield-to-price discounting."""
+
+    ADJUSTED_PAYMENT_DATE = "ADJUSTED_PAYMENT_DATE"
+    UNADJUSTED_ACCRUAL_DATE = "UNADJUSTED_ACCRUAL_DATE"
+
+
 class QuoteBasis(StrEnum):
     """Supported bond price quotation bases."""
 

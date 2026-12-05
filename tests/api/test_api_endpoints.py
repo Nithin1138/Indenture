@@ -193,27 +193,61 @@ def test_valuation_price_matches_engine_and_preserves_decimal_strings(repo_root:
 def test_valuation_rejects_floats_unsupported_instruments_and_arsc_on_price(
     repo_root: Path,
 ) -> None:
-    """Strict boundary guards must reject floats, unsupported bonds, and ARSC on price solves."""
+    """Boundary guards accept lossless JSON numbers and reject unsafe inputs & ARSC on price."""
     bond = _load_fixture(repo_root, "fixtures/bonds/regular_usd_5y.json")
     market = _load_fixture(repo_root, "fixtures/market/regular_usd_yield.json")
     policy = _load_fixture(repo_root, "fixtures/policy/explicit_market_policy.json")
     as_of = "2026-03-10T10:30:00+00:00"
 
-    # Binary float rejected cleanly
-    float_bond = copy.deepcopy(bond)
-    float_bond["coupon_rate"] = 0.055
-    float_resp = _CLIENT.post(
+    # Canonical string baseline vs raw JSON numeric literal parity
+    base_resp = _CLIENT.post(
+        "/api/v1/valuations/price",
+        json={"termsheet": bond, "market": market, "as_of": as_of, "policy": policy},
+    )
+    assert base_resp.status_code == 200
+
+    json_num_bond = copy.deepcopy(bond)
+    json_num_bond["coupon_rate"] = 0.055
+    json_num_bond["face_value_per_unit"] = 1000.0
+    json_num_mkt = copy.deepcopy(market)
+    json_num_mkt["value"] = 0.0525
+    num_resp = _CLIENT.post(
         "/api/v1/valuations/price",
         json={
-            "termsheet": float_bond,
-            "market": market,
+            "termsheet": json_num_bond,
+            "market": json_num_mkt,
             "as_of": as_of,
             "policy": policy,
         },
     )
-    assert float_resp.status_code == 422
-    assert float_resp.json()["status"] == "ERROR"
-    assert float_resp.json()["error_category"] == "VALIDATION_ERROR"
+    assert num_resp.status_code == 200
+    assert (
+        num_resp.json()["valuation"]["dirty_price_per_100"]
+        == base_resp.json()["valuation"]["dirty_price_per_100"]
+    )
+    assert (
+        num_resp.json()["receipt"]["calculation_hash"]
+        == base_resp.json()["receipt"]["calculation_hash"]
+    )
+
+    # Out-of-bounds scientific JSON float rejected cleanly
+    extreme_bond = copy.deepcopy(bond)
+    extreme_resp = _CLIENT.post(
+        "/api/v1/valuations/price",
+        content=json.dumps(
+            {
+                "termsheet": {**extreme_bond, "coupon_rate": 1e500},
+                "market": market,
+                "as_of": as_of,
+                "policy": policy,
+            },
+            allow_nan=True,
+        ),
+        headers={"content-type": "application/json"},
+    )
+    assert extreme_resp.status_code == 400
+    assert extreme_resp.json()["status"] == "ERROR"
+    assert extreme_resp.json()["error_category"] == "INPUT_ERROR"
 
     # Unsupported instrument rejected cleanly
     callable_bond = copy.deepcopy(bond)

@@ -10,6 +10,7 @@ from indenture.domain.decimals import canonical_decimal_str
 from indenture.domain.enums import (
     BusinessDayConvention,
     DayCountConvention,
+    DiscountDateBasis,
     GenerationDirection,
     InstrumentType,
     QuoteBasis,
@@ -30,10 +31,11 @@ class ScheduleSpec:
     business_day_convention: BusinessDayConvention
     calendar_id: str
     calendar_version: str
+    holidays: tuple[date, ...] | None = None
 
     def to_canonical_dict(self) -> dict[str, object]:
         """Return canonical deterministic dictionary for hashing."""
-        return {
+        out: dict[str, object] = {
             "business_day_convention": self.business_day_convention.value,
             "calendar_id": self.calendar_id,
             "calendar_version": self.calendar_version,
@@ -42,6 +44,9 @@ class ScheduleSpec:
             "roll_convention": self.roll_convention,
             "stub_rule": self.stub_rule.value,
         }
+        if self.holidays is not None:
+            out["holidays"] = [d.isoformat() for d in sorted(set(self.holidays))]
+        return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,14 +77,18 @@ class YieldConventionSpec:
     method: YieldCompoundingMethod
     compounding_frequency_per_year: int
     time_basis: DayCountConvention
+    discount_date_basis: DiscountDateBasis | None = None
 
     def to_canonical_dict(self) -> dict[str, object]:
         """Return canonical deterministic dictionary for hashing."""
-        return {
+        out: dict[str, object] = {
             "compounding_frequency_per_year": self.compounding_frequency_per_year,
             "method": self.method.value,
             "time_basis": self.time_basis.value,
         }
+        if self.discount_date_basis is not None:
+            out["discount_date_basis"] = self.discount_date_basis.value
+        return out
 
 
 @dataclass(frozen=True, slots=True)

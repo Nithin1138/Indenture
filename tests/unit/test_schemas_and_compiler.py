@@ -486,3 +486,32 @@ def test_market_snapshot_and_demand_schemas_parse_and_validate() -> None:
                 ],
             }
         )
+
+
+@pytest.mark.unit
+def test_optional_envelope_metadata_emits_explicit_warnings_and_inline_holidays_resolve(
+    valid_bullet_termsheet_dict: dict[str, Any],
+) -> None:
+    """Omitted schema_version/provenance warn cleanly, and inline holidays work across schedules."""
+    from datetime import date
+
+    from indenture.conventions import resolve_contract_calendars
+    from indenture.schedule import compile_schedule
+
+    payload = clone_payload(valid_bullet_termsheet_dict)
+    del payload["schema_version"]
+    del payload["provenance"]
+    payload["schedule"]["calendar_id"] = "CUSTOM_EU_DESK"
+    payload["schedule"]["holidays"] = ["2027-07-15", "2026-07-15"]
+
+    compiled = compile_term_sheet(payload)
+    assert compiled.contract.schema_version == "1.0"
+    assert len(compiled.warnings) == 2
+    assert compiled.contract.schedule.holidays == (date(2026, 7, 15), date(2027, 7, 15))
+
+    sched_cal, settle_cal = resolve_contract_calendars(compiled.contract)
+    assert settle_cal is None
+    assert date(2026, 7, 15) in sched_cal.holidays
+    sched = compile_schedule(compiled.contract, sched_cal)
+    jul_event = next(ev for ev in sched.periods if ev.accrual_end == date(2026, 7, 15))
+    assert jul_event.payment_date > date(2026, 7, 15)

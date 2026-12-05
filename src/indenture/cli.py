@@ -8,14 +8,19 @@ import os
 import re
 import stat
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
 from indenture import PROJECT_STATUS, __version__
 from indenture.batch import (
     DEFAULT_PARALLEL_THRESHOLD,
+    MAX_BATCH_ITEMS,
     BatchExecutionMode,
+    BatchItemSpec,
+    InvalidBatchManifestItem,
+    parse_batch_item_mapping,
     parse_batch_manifest_mapping,
     run_batch_valuations,
 )
@@ -26,7 +31,7 @@ from indenture.benchmark import (
 )
 from indenture.cashflows import generate_cash_flows
 from indenture.compiler import compile_term_sheet
-from indenture.conventions import DEFAULT_CALENDAR_REGISTRY
+from indenture.conventions import resolve_contract_calendars
 from indenture.demand import (
     build_orderbook_demand_curve,
     clear_order_book_auction,
@@ -37,6 +42,7 @@ from indenture.domain.decimals import canonical_output_decimal_str
 from indenture.domain.enums import MarketDataType, ReplayOutcome
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
 from indenture.evaluation import run_evaluation_showcase
+from indenture.json_boundary import decode_strict_json_object_bytes
 from indenture.marketdata import (
     DEFAULT_QUOTE_UNIT_COMPATIBILITY,
     DataTypeRulePolicy,
@@ -61,7 +67,9 @@ from indenture.schema import (
     parse_orderbook_demand,
 )
 
-_MAX_INPUT_BYTES = 5 * 1024 * 1024  # 5 MiB input cap for untrusted JSON files
+_MAX_INPUT_BYTES = 5 * 1024 * 1024  # 5 MiB input cap for single-document JSON files
+_MAX_NDJSON_BYTES = 512 * 1024 * 1024  # 512 MiB bounded cap for streamed NDJSON batches
+_MAX_NDJSON_LINE_BYTES = 256 * 1024  # 256 KiB per-line JSON limit
 _SHA256_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$", re.ASCII)
 
 
@@ -207,7 +215,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     batch_parser.add_argument(
         "--out",
-        help="Optional output file path to write canonical batch results JSON.",
+        help="Optional output file path to write canonical batch results JSON or NDJSON.",
+    )
+    batch_parser.add_argument(
+        "--input-format",
+        choices=["auto", "json", "ndjson"],
+        default="auto",
+        help="Batch manifest format ('auto' detects .ndjson/.jsonl by extension).",
+    )
+    batch_parser.add_argument(
+        "--batch-id",
+        help="Optional batch_id override when reading NDJSON item streams.",
+    )
+    batch_parser.add_argument(
+        "--lean",
+        action="store_true",
+        help="Omit ~51 KB embedded receipts per item (sets emit_receipt=False).",
+    )
+    batch_parser.add_argument(
+        "--ndjson-out",
+        action="store_true",
+        help="Write/stream compact newline-delimited JSON output lines (summary + items).",
     )
 
     bench_parser = subparsers.add_parser(
@@ -229,6 +257,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-100k",
         action="store_true",
         help="Include N=100,000 batch point in standard scaling sweep.",
+    )
+    bench_parser.add_argument(
+        "--lean",
+        action="store_true",
+        help="Measure scaling curve in lean mode (emit_receipt=False).",
     )
     bench_parser.add_argument(
         "--out-dir",
@@ -297,19 +330,6 @@ def format_status_payload() -> dict[str, str]:
     }
 
 
-def _reject_nonfinite_json_constant(token: str) -> object:
-    raise ValueError(f"Non-standard JSON constant {token!r} is forbidden.")
-
-
-def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, val in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate JSON object key {key!r} is forbidden.")
-        result[key] = val
-    return result
-
-
 def _load_json_object(path_str: str, *, field_path: str = "termsheet") -> dict[str, object]:
     path = Path(path_str)
     try:
@@ -353,7 +373,13 @@ def _load_json_object(path_str: str, *, field_path: str = "termsheet") -> dict[s
             ]
         ) from exc
 
-    if len(raw_bytes) > _MAX_INPUT_BYTES:
+    try:
+        return decode_strict_json_object_bytes(
+            raw_bytes,
+            max_bytes=_MAX_INPUT_BYTES,
+            field_path=field_path,
+        )
+    except ValueError as exc:
         raise IndentureError(
             [
                 ErrorDetail(
@@ -363,42 +389,10 @@ def _load_json_object(path_str: str, *, field_path: str = "termsheet") -> dict[s
                     remediation="Provide a valid single JSON file within size limits.",
                 )
             ]
-        )
-
-    try:
-        raw_text = raw_bytes.decode("utf-8")
-        data = json.loads(
-            raw_text,
-            parse_constant=_reject_nonfinite_json_constant,
-            object_pairs_hook=_reject_duplicate_json_keys,
-        )
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
-        raise IndentureError(
-            [
-                ErrorDetail(
-                    code=ErrorCode.INPUT_FILE_ERROR,
-                    field_path=field_path,
-                    message=f"Failed to parse JSON input: {exc}.",
-                    remediation="Ensure the file is strict UTF-8 JSON with unique keys.",
-                )
-            ]
         ) from exc
 
-    if not isinstance(data, dict):
-        raise IndentureError(
-            [
-                ErrorDetail(
-                    code=ErrorCode.INVALID_INPUT_TYPE,
-                    field_path="<root>",
-                    message="JSON root must be an object.",
-                    remediation="Wrap input fields in a JSON object {...}.",
-                )
-            ]
-        )
-    return data
 
-
-def _write_canonical_output(path_str: str, content: str) -> None:
+def _write_canonical_lines(path_str: str, lines: Iterable[str]) -> None:
     out_path = Path(path_str)
     if (
         out_path.is_symlink()
@@ -433,7 +427,8 @@ def _write_canonical_output(path_str: str, content: str) -> None:
             )
         os.ftruncate(fd, 0)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(content + "\n")
+            for line in lines:
+                handle.write(line + "\n")
     except OSError as exc:
         raise IndentureError(
             [
@@ -447,6 +442,10 @@ def _write_canonical_output(path_str: str, content: str) -> None:
                 )
             ]
         ) from exc
+
+
+def _write_canonical_output(path_str: str, content: str) -> None:
+    _write_canonical_lines(path_str, (content,))
 
 
 def _parse_as_of(raw_as_of: str) -> datetime:
@@ -621,6 +620,7 @@ def _handle_validate(termsheet_path: str) -> int:
         "instrument_id": compiled.contract.instrument_id,
         "convention_fingerprint": compiled.convention_fingerprint,
         "canonical_contract": compiled.contract.to_canonical_dict(),
+        "warnings": list(compiled.warnings),
     }
     print(json.dumps(output, indent=2, sort_keys=True))
     return 0
@@ -641,17 +641,7 @@ def _handle_price(args: argparse.Namespace) -> int:
         )
 
         contract = compiled.contract
-        schedule_cal = DEFAULT_CALENDAR_REGISTRY.get(
-            contract.schedule.calendar_id, contract.schedule.calendar_version
-        )
-        settlement_cal = (
-            DEFAULT_CALENDAR_REGISTRY.get(
-                contract.settlement.settlement_calendar_id,
-                contract.schedule.calendar_version,
-            )
-            if contract.settlement.settlement_calendar_id is not None
-            else None
-        )
+        schedule_cal, settlement_cal = resolve_contract_calendars(contract)
         schedule = compile_schedule(contract, schedule_cal, settlement_cal)
         ledger = generate_cash_flows(contract, schedule)
         snapshot, _ = build_validated_snapshot(
@@ -799,11 +789,185 @@ def _handle_research_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_ndjson_batch_manifest(
+    path_str: str,
+    *,
+    batch_id_override: str | None = None,
+) -> tuple[str, tuple[BatchItemSpec | InvalidBatchManifestItem, ...]]:
+    path = Path(path_str)
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INPUT_FILE_ERROR,
+                    field_path="manifest",
+                    message=f"Input path '{path_str}' must be a regular file.",
+                    remediation="Provide a path to a regular UTF-8 NDJSON file.",
+                )
+            ]
+        )
+    resolved_batch_id = (
+        batch_id_override.strip() if batch_id_override else (path.stem or "NDJSON-BATCH")
+    )
+    seen_ids: set[str] = set()
+    parsed: list[BatchItemSpec | InvalidBatchManifestItem] = []
+
+    try:
+        with path.open("rb") as handle:
+            st = os.fstat(handle.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                raise IndentureError(
+                    [
+                        ErrorDetail(
+                            code=ErrorCode.INPUT_FILE_ERROR,
+                            field_path="manifest",
+                            message=f"Input path '{path_str}' is not a regular file.",
+                            remediation="Provide a regular NDJSON batch manifest file.",
+                        )
+                    ]
+                )
+            if st.st_size > _MAX_NDJSON_BYTES:
+                raise IndentureError(
+                    [
+                        ErrorDetail(
+                            code=ErrorCode.INPUT_FILE_ERROR,
+                            field_path="manifest",
+                            message=f"NDJSON manifest exceeds {_MAX_NDJSON_BYTES} byte limit.",
+                            remediation="Split batch into files under 512 MiB.",
+                        )
+                    ]
+                )
+
+            item_idx = 0
+            first_seen = False
+            for line_no, raw_line in enumerate(handle, start=1):
+                stripped = raw_line.strip()
+                if not stripped:
+                    continue
+                if len(stripped) > _MAX_NDJSON_LINE_BYTES:
+                    raise IndentureError(
+                        [
+                            ErrorDetail(
+                                code=ErrorCode.INPUT_FILE_ERROR,
+                                field_path=f"manifest.line_{line_no}",
+                                message=(
+                                    f"NDJSON line {line_no} exceeds "
+                                    f"{_MAX_NDJSON_LINE_BYTES} byte limit."
+                                ),
+                                remediation="Keep each item JSON line under 256 KiB.",
+                            )
+                        ]
+                    )
+                obj = decode_strict_json_object_bytes(
+                    stripped,
+                    max_bytes=_MAX_NDJSON_LINE_BYTES,
+                    field_path=f"manifest.line_{line_no}",
+                )
+                if not first_seen and set(obj.keys()) == {"manifest_version", "batch_id"}:
+                    first_seen = True
+                    if obj.get("manifest_version") != "1.0":
+                        raise IndentureError(
+                            [
+                                ErrorDetail(
+                                    code=ErrorCode.UNSUPPORTED_REPLAY_VERSION,
+                                    field_path="manifest.manifest_version",
+                                    message=(
+                                        "Unsupported manifest_version "
+                                        f"{obj.get('manifest_version')!r}."
+                                    ),
+                                    remediation="Set manifest_version to '1.0'.",
+                                )
+                            ]
+                        )
+                    hdr_id = obj.get("batch_id")
+                    if not isinstance(hdr_id, str) or not hdr_id.strip():
+                        raise IndentureError(
+                            [
+                                ErrorDetail(
+                                    code=ErrorCode.INVALID_INPUT_TYPE,
+                                    field_path="manifest.batch_id",
+                                    message="batch_id header must be a non-empty string.",
+                                    remediation="Supply a non-empty batch_id header string.",
+                                )
+                            ]
+                        )
+                    if not batch_id_override:
+                        resolved_batch_id = hdr_id.strip()
+                    continue
+
+                first_seen = True
+                if item_idx >= MAX_BATCH_ITEMS:
+                    raise IndentureError(
+                        [
+                            ErrorDetail(
+                                code=ErrorCode.INPUT_FILE_ERROR,
+                                field_path="manifest.items",
+                                message=f"NDJSON item count exceeds limit ({MAX_BATCH_ITEMS}).",
+                                remediation=f"Split batch into <= {MAX_BATCH_ITEMS} items.",
+                            )
+                        ]
+                    )
+                parsed.append(
+                    parse_batch_item_mapping(
+                        obj,
+                        idx=item_idx,
+                        seen_ids=seen_ids,
+                        field_prefix="manifest.ndjson",
+                    )
+                )
+                item_idx += 1
+    except OSError as exc:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INPUT_FILE_ERROR,
+                    field_path="manifest",
+                    message=f"Unable to read NDJSON file '{path_str}': {exc.strerror or exc}.",
+                    remediation="Verify manifest path exists and is readable.",
+                )
+            ]
+        ) from exc
+
+    if not parsed:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path="manifest",
+                    message="NDJSON manifest must contain at least one batch item.",
+                    remediation="Supply one JSON batch item object per line.",
+                )
+            ]
+        )
+    return resolved_batch_id, tuple(parsed)
+
+
 def _handle_batch(args: argparse.Namespace) -> int:
     try:
         out_path_str = _preflight_out_file(args.out)
-        raw_manifest = _load_json_object(str(args.manifest), field_path="manifest")
-        batch_id, items = parse_batch_manifest_mapping(raw_manifest)
+        manifest_str = str(args.manifest)
+        fmt = str(args.input_format)
+        use_ndjson_in = fmt == "ndjson" or (
+            fmt == "auto" and Path(manifest_str).suffix.lower() in {".ndjson", ".jsonl"}
+        )
+        if use_ndjson_in:
+            batch_id, items = _load_ndjson_batch_manifest(
+                manifest_str,
+                batch_id_override=args.batch_id,
+            )
+        else:
+            raw_manifest = _load_json_object(manifest_str, field_path="manifest")
+            batch_id, items = parse_batch_manifest_mapping(raw_manifest)
+            if args.batch_id:
+                batch_id = str(args.batch_id).strip() or batch_id
+
+        lean_mode = bool(args.lean)
+        if lean_mode:
+            items = tuple(
+                replace(it, emit_receipt=False) if isinstance(it, BatchItemSpec) else it
+                for it in items
+            )
+
         result = run_batch_valuations(
             items,
             batch_id=batch_id,
@@ -811,7 +975,48 @@ def _handle_batch(args: argparse.Namespace) -> int:
             workers=args.workers,
             parallel_threshold=args.parallel_threshold,
         )
-        out_payload = result.to_canonical_dict()
+
+        if args.ndjson_out:
+            summary_line = {
+                "record_type": "batch_summary",
+                "batch_id": result.batch_id,
+                "execution_mode_requested": result.execution_mode_requested.value,
+                "execution_mode_used": result.execution_mode_used.value,
+                "workers": result.workers,
+                "parallel_threshold": result.parallel_threshold,
+                "total_items": result.total_items,
+                "succeeded_count": result.succeeded_count,
+                "failed_count": result.failed_count,
+                "lean": lean_mode,
+            }
+            lines_iter = [json.dumps(summary_line, sort_keys=True, separators=(",", ":"))]
+            for item in result.items:
+                item_obj = item.to_lean_dict() if lean_mode else item.to_canonical_dict()
+                lines_iter.append(json.dumps(item_obj, sort_keys=True, separators=(",", ":")))
+            if out_path_str is not None:
+                _write_canonical_lines(out_path_str, lines_iter)
+                print(json.dumps(summary_line, indent=2, sort_keys=True))
+            else:
+                for line in lines_iter:
+                    print(line)
+            return 0 if result.failed_count == 0 else 2
+
+        if lean_mode:
+            out_payload: dict[str, object] = {
+                "batch_id": result.batch_id,
+                "execution_mode_requested": result.execution_mode_requested.value,
+                "execution_mode_used": result.execution_mode_used.value,
+                "failed_count": result.failed_count,
+                "items": [item.to_lean_dict() for item in result.items],
+                "lean": True,
+                "parallel_threshold": result.parallel_threshold,
+                "succeeded_count": result.succeeded_count,
+                "total_items": result.total_items,
+                "workers": result.workers,
+            }
+        else:
+            out_payload = result.to_canonical_dict()
+
         if out_path_str is not None:
             _write_canonical_output(out_path_str, json.dumps(out_payload, indent=2, sort_keys=True))
     except IndentureError as exc:
@@ -845,6 +1050,7 @@ def _handle_benchmark(args: argparse.Namespace) -> int:
             profile=str(args.profile),
             workers=workers_arg,
             include_100k=bool(args.include_100k),
+            lean=bool(args.lean),
         )
         canonical_payload = benchmark_to_canonical_dict(suite)
         report_md = render_benchmark_markdown(suite)
@@ -953,17 +1159,7 @@ def _handle_demand_orderbook(args: argparse.Namespace) -> int:
         raw_ts = _load_json_object(str(args.termsheet), field_path="termsheet")
         compiled = compile_term_sheet(raw_ts)
         contract = compiled.contract
-        sched_cal = DEFAULT_CALENDAR_REGISTRY.get(
-            contract.schedule.calendar_id, contract.schedule.calendar_version
-        )
-        settle_cal = (
-            DEFAULT_CALENDAR_REGISTRY.get(
-                contract.settlement.settlement_calendar_id,
-                contract.schedule.calendar_version,
-            )
-            if contract.settlement.settlement_calendar_id is not None
-            else None
-        )
+        sched_cal, settle_cal = resolve_contract_calendars(contract)
         sched = compile_schedule(contract, sched_cal, settle_cal)
         ledger = generate_cash_flows(contract, sched)
         as_of_dt = _parse_as_of(str(args.as_of)) if args.as_of is not None else None

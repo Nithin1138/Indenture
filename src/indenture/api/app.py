@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
@@ -34,6 +35,7 @@ from indenture.api.routes import (
 )
 from indenture.api.services.batch_service import HttpBatchLimitExceededError
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
+from indenture.json_boundary import normalize_json_decimals_for_wire
 
 Scope = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
@@ -134,6 +136,7 @@ class StrictJsonGuardMiddleware:
         if not raw_bytes and path == "/api/v1/research/run":
             state = scope.setdefault("state", {})
             state["strict_json_dict"] = None
+            wire_bytes: bytes = raw_bytes
         else:
             try:
                 parsed_dict = validate_strict_json_object_bytes(raw_bytes, max_bytes=self.max_bytes)
@@ -165,6 +168,11 @@ class StrictJsonGuardMiddleware:
 
             state = scope.setdefault("state", {})
             state["strict_json_dict"] = parsed_dict
+            wire_bytes = json.dumps(
+                normalize_json_decimals_for_wire(parsed_dict),
+                ensure_ascii=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
 
         replayed = False
 
@@ -172,7 +180,7 @@ class StrictJsonGuardMiddleware:
             nonlocal replayed
             if not replayed:
                 replayed = True
-                return {"type": "http.request", "body": raw_bytes, "more_body": False}
+                return {"type": "http.request", "body": wire_bytes, "more_body": False}
             return {"type": "http.disconnect"}
 
         await self.app(scope, replay_receive, send_with_security_headers)

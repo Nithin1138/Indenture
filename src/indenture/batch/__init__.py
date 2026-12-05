@@ -14,6 +14,7 @@ from indenture.batch.models import (
     InvalidBatchManifestItem,
     extract_observation_mappings,
     parse_aware_iso_timestamp,
+    parse_batch_item_mapping,
     parse_batch_manifest_mapping,
 )
 from indenture.batch.orchestrator import run_batch_valuations
@@ -30,6 +31,7 @@ __all__ = [
     "InvalidBatchManifestItem",
     "extract_observation_mappings",
     "parse_aware_iso_timestamp",
+    "parse_batch_item_mapping",
     "parse_batch_manifest_mapping",
     "run_batch_valuations",
 ]

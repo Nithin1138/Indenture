@@ -189,3 +189,29 @@ def test_golden_act_act_isda_year_9999_boundary() -> None:
     impl = DEFAULT_DAY_COUNT_REGISTRY.get(DayCountConvention.ACT_ACT_ISDA)
     r = impl.fraction(date(9999, 1, 1), date(9999, 12, 31))
     assert Fraction(r.exact_numerator, r.exact_denominator) == Fraction(364, 365)
+
+
+@pytest.mark.golden
+def test_golden_isda_2006_thirty_360_us_feb_eom_semantics() -> None:
+    """ISDA 2006 §4.16(f) 30U/360 sets D2=30 only when both D1 and D2 are February EOM."""
+    impl = DEFAULT_DAY_COUNT_REGISTRY.get(_US)
+
+    # Full-year Feb-end to Feb-end (both Feb EOM under EOM=True -> exact 1.0)
+    feb_to_feb = impl.fraction(
+        date(2025, 2, 28), date(2026, 2, 28), DayCountContext(end_of_month=True)
+    )
+    assert Fraction(feb_to_feb.exact_numerator, feb_to_feb.exact_denominator) == Fraction(360, 360)
+
+    # Start is Aug 31 (not Feb EOM), end is Feb 28 -> ISDA 30U/360 leaves D2=28 (178/360)
+    aug_to_feb = impl.fraction(
+        date(2024, 8, 31), date(2025, 2, 28), DayCountContext(end_of_month=True)
+    )
+    assert Fraction(aug_to_feb.exact_numerator, aug_to_feb.exact_denominator) == Fraction(178, 360)
+
+    # Leap-year Feb 28/29 -> non-leap Feb 28 (both Feb EOM when EOM=True -> 360/360)
+    leap_to_std = impl.fraction(
+        date(2024, 2, 29), date(2025, 2, 28), DayCountContext(end_of_month=True)
+    )
+    assert Fraction(leap_to_std.exact_numerator, leap_to_std.exact_denominator) == Fraction(
+        360, 360
+    )

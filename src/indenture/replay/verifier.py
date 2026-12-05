@@ -27,6 +27,7 @@ from indenture.domain.decimals import parse_strict_decimal
 from indenture.domain.enums import (
     BusinessDayConvention,
     DayCountConvention,
+    DiscountDateBasis,
     GenerationDirection,
     InstrumentType,
     MarketDataType,
@@ -230,6 +231,7 @@ def _reconstruct_contract(raw: Mapping[str, object]) -> CanonicalBondContract:
             calendar_version=_as_str(
                 sched_raw.get("calendar_version"), "canonical_contract.schedule.calendar_version"
             ),
+            holidays=_as_optional_date_tuple(sched_raw, "canonical_contract.schedule.holidays"),
         ),
         accrual_day_count=_as_enum(
             DayCountConvention, raw.get("accrual_day_count"), "canonical_contract.accrual_day_count"
@@ -265,6 +267,16 @@ def _reconstruct_contract(raw: Mapping[str, object]) -> CanonicalBondContract:
                 yield_raw.get("time_basis"),
                 "canonical_contract.yield_convention.time_basis",
             ),
+            discount_date_basis=(
+                _as_enum(
+                    DiscountDateBasis,
+                    yield_raw.get("discount_date_basis"),
+                    "canonical_contract.yield_convention.discount_date_basis",
+                )
+                if "discount_date_basis" in yield_raw
+                and yield_raw.get("discount_date_basis") is not None
+                else None
+            ),
         ),
         quote=QuoteSpec(
             basis=_as_enum(QuoteBasis, quote_raw.get("basis"), "canonical_contract.quote.basis"),
@@ -276,6 +288,15 @@ def _reconstruct_contract(raw: Mapping[str, object]) -> CanonicalBondContract:
             ),
         ),
     )
+
+
+def _as_optional_date_tuple(raw: Mapping[str, object], field_path: str) -> tuple[date, ...] | None:
+    if "holidays" not in raw:
+        return None
+    val = raw.get("holidays")
+    if not isinstance(val, Sequence) or isinstance(val, (str, bytes)):
+        raise ValueError(f"Expected sequence for '{field_path}'.")
+    return tuple(_as_date(item, f"{field_path}[]") for item in val)
 
 
 def _reconstruct_calendar(raw: Mapping[str, object], label: str) -> BusinessCalendar:

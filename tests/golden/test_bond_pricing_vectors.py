@@ -355,3 +355,132 @@ def test_golden_icma_stub_shifted_payments_conventions_and_edge_regimes(
         v_alt = price_bond_from_yield(c_alt, s_alt, l_alt, "0.07")
         assert v_alt.yield_time_basis.value == basis
         assert v_alt.dirty_price_per_100 > Decimal("0")
+
+
+@pytest.mark.golden
+def test_golden_external_published_excel_price_and_yield_round_trip(
+    valid_bullet_termsheet_dict: dict[str, Any],
+) -> None:
+    """Published Excel PRICE(2008-02-15, 2017-11-15, 5.75%, 6.5%, 100, 2, 0) & YIELD oracle."""
+    weekend_cal = DEFAULT_CALENDAR_REGISTRY.get("WEEKEND_ONLY", "2026.1")
+    ctx200 = Context(prec=200, rounding=ROUND_HALF_EVEN)
+    payload = clone_payload(valid_bullet_termsheet_dict)
+    payload["instrument_id"] = "MS-EXCEL-PRICE-DOC"
+    payload["currency"] = "USD"
+    payload["face_value_per_unit"] = "100"
+    payload["coupon_rate"] = "0.0575"
+    payload["coupon_frequency_per_year"] = 2
+    payload["issue_date"] = "2007-11-15"
+    payload["accrual_start_date"] = "2007-11-15"
+    payload["first_coupon_date"] = "2008-05-15"
+    payload["last_coupon_date"] = None
+    payload["maturity_date"] = "2017-11-15"
+    payload["settlement"]["settlement_date"] = "2008-02-15"
+    payload["schedule"]["end_of_month"] = False
+    payload["schedule"]["roll_convention"] = "DAY_15"
+    payload["schedule"]["stub_rule"] = "NONE"
+    payload["schedule"]["business_day_convention"] = "UNADJUSTED"
+    payload["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    payload["accrual_day_count"] = "30_360_US_NASD"
+    payload["yield_convention"] = {
+        "method": "NOMINAL_PERIODIC",
+        "compounding_frequency_per_year": 2,
+        "time_basis": "30_360_US_NASD",
+    }
+
+    contract = compile_term_sheet(payload).contract
+    sched = compile_schedule(contract, weekend_cal)
+    ledger = generate_cash_flows(contract, sched)
+    val = price_bond_from_yield(contract, sched, ledger, "0.065")
+    risk = calculate_risk_metrics(contract, sched, ledger, "0.065")
+
+    # Published Microsoft Excel PRICE reference value = 94.63436162
+    assert ctx200.abs(
+        ctx200.subtract(val.clean_price_per_100, Decimal("94.634361621322098625"))
+    ) < Decimal("1e-16")
+    assert round(val.clean_price_per_100, 8) == Decimal("94.63436162")
+    assert val.accrued_interest.accrued_interest_per_100 == Decimal("1.4375")
+
+    solved = solve_yield_from_price(
+        contract,
+        sched,
+        ledger,
+        val.clean_price_per_100,
+        price_basis=PriceBasis.CLEAN_PRICE,
+    )
+    assert ctx200.abs(ctx200.subtract(solved.yield_annual, Decimal("0.065"))) < Decimal("1e-24")
+    assert round(risk.macaulay_duration_years, 6) == Decimal("7.416485")
+    assert round(risk.modified_duration_years, 6) == Decimal("7.183036")
+
+
+@pytest.mark.golden
+def test_golden_discount_date_basis_unadjusted_vs_adjusted_payment_date(
+    valid_bullet_termsheet_dict: dict[str, Any],
+) -> None:
+    """Explicit yield_convention.discount_date_basis switches weekend coupon discounting cleanly."""
+    from indenture.domain.errors import ErrorCode, IndentureError
+
+    weekend_cal = DEFAULT_CALENDAR_REGISTRY.get("WEEKEND_ONLY", "2026.1")
+    base = clone_payload(valid_bullet_termsheet_dict)
+    base["instrument_id"] = "WKND-COUPON-BASIS"
+    base["currency"] = "USD"
+    base["face_value_per_unit"] = "100"
+    base["coupon_rate"] = "0.06"
+    base["coupon_frequency_per_year"] = 2
+    base["issue_date"] = "2026-02-15"
+    base["accrual_start_date"] = "2026-02-15"
+    base["first_coupon_date"] = "2026-08-15"
+    base["last_coupon_date"] = None
+    base["maturity_date"] = "2031-02-15"
+    base["settlement"]["settlement_date"] = "2026-02-16"
+    base["schedule"]["end_of_month"] = False
+    base["schedule"]["roll_convention"] = "DAY_15"
+    base["schedule"]["stub_rule"] = "NONE"
+    base["schedule"]["business_day_convention"] = "FOLLOWING"
+    base["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    base["accrual_day_count"] = "ACT_365F"
+
+    adj_payload = clone_payload(base)
+    adj_payload["yield_convention"] = {
+        "method": "NOMINAL_PERIODIC",
+        "compounding_frequency_per_year": 2,
+        "time_basis": "ACT_365F",
+        "discount_date_basis": "ADJUSTED_PAYMENT_DATE",
+    }
+    unadj_payload = clone_payload(base)
+    unadj_payload["yield_convention"] = {
+        "method": "NOMINAL_PERIODIC",
+        "compounding_frequency_per_year": 2,
+        "time_basis": "ACT_365F",
+        "discount_date_basis": "UNADJUSTED_ACCRUAL_DATE",
+    }
+
+    c_adj = compile_term_sheet(adj_payload).contract
+    s_adj = compile_schedule(c_adj, weekend_cal)
+    l_adj = generate_cash_flows(c_adj, s_adj)
+    v_adj = price_bond_from_yield(c_adj, s_adj, l_adj, "0.07")
+
+    c_unadj = compile_term_sheet(unadj_payload).contract
+    s_unadj = compile_schedule(c_unadj, weekend_cal)
+    l_unadj = generate_cash_flows(c_unadj, s_unadj)
+    v_unadj = price_bond_from_yield(c_unadj, s_unadj, l_unadj, "0.07")
+
+    # 2026-08-15 is a Saturday -> payment_date=2026-08-17 vs unadjusted accrual_end=2026-08-15
+    assert v_adj.cash_flow_traces[0].discount_target_date == date(2026, 8, 17)
+    assert v_unadj.cash_flow_traces[0].discount_target_date == date(2026, 8, 15)
+    assert v_adj.rounded_clean_price_per_100 == Decimal("95.8121")
+    assert v_unadj.rounded_clean_price_per_100 == Decimal("95.8412")
+    assert v_unadj.clean_price_per_100 > v_adj.clean_price_per_100
+
+    # ACT_ACT_ICMA forbids ADJUSTED_PAYMENT_DATE because ICMA periods are strictly nominal
+    icma_bad = clone_payload(base)
+    icma_bad["accrual_day_count"] = "ACT_ACT_ICMA"
+    icma_bad["yield_convention"] = {
+        "method": "NOMINAL_PERIODIC",
+        "compounding_frequency_per_year": 2,
+        "time_basis": "ACT_ACT_ICMA",
+        "discount_date_basis": "ADJUSTED_PAYMENT_DATE",
+    }
+    with pytest.raises(IndentureError) as exc_info:
+        compile_term_sheet(icma_bad)
+    assert exc_info.value.details[0].code == ErrorCode.UNSUPPORTED_CONVENTION

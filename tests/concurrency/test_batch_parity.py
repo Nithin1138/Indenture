@@ -260,3 +260,50 @@ def test_custom_decimal_policy_preserved_across_spawn_workers(tmp_path: Path) ->
     assert (
         main(["batch", "--manifest", str(manifest_p), "--out", str(sym_parent / "out.json")]) == 1
     )
+
+
+@pytest.mark.concurrency
+@pytest.mark.integration
+def test_cli_batch_lean_ndjson_streaming_supports_compact_large_scale_runs(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Streamed NDJSON input and --lean --ndjson-out omit 51 KB receipts for large batches."""
+    items = build_mixed_batch_items(5)
+    manifest_dict = to_batch_manifest_dict(items, batch_id="NDJSON-BATCH-01")
+    raw_items = manifest_dict["items"]
+    assert isinstance(raw_items, list)
+
+    ndjson_in = tmp_path / "batch_stream.ndjson"
+    lines = [json.dumps({"manifest_version": "1.0", "batch_id": "NDJSON-STREAM-01"})]
+    lines.extend(json.dumps(item) for item in raw_items)
+    ndjson_in.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    ndjson_out = tmp_path / "batch_out.ndjson"
+    exit_code = main(
+        [
+            "batch",
+            "--manifest",
+            str(ndjson_in),
+            "--mode",
+            "SEQUENTIAL",
+            "--lean",
+            "--ndjson-out",
+            "--out",
+            str(ndjson_out),
+        ]
+    )
+    summary_stdout = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert summary_stdout["batch_id"] == "NDJSON-STREAM-01"
+    assert summary_stdout["total_items"] == 5
+    assert summary_stdout["succeeded_count"] == 5
+    assert summary_stdout["lean"] is True
+
+    out_lines = [json.loads(line) for line in ndjson_out.read_text(encoding="utf-8").splitlines()]
+    assert len(out_lines) == 6
+    assert out_lines[0]["record_type"] == "batch_summary"
+    for item_row in out_lines[1:]:
+        assert "receipt" not in item_row
+        assert item_row["status"] == "SUCCEEDED"
+        assert item_row["dirty_price_per_100"] is not None

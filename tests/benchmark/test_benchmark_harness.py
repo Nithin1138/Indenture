@@ -45,6 +45,9 @@ def test_quick_benchmark_suite_collects_percentiles_scaling_parity_and_hotspots(
     assert "Sequential vs. Spawn Process-Pool Scaling Curve" in md
     assert "Measured `cProfile` Top CPU Hotspots" in md
 
+    lean_res = run_benchmark_suite(profile="quick", workers=2, lean=True)
+    assert all(pt.emit_receipt is False and pt.parity_verified for pt in lean_res.scaling_curve)
+
 
 @pytest.mark.benchmark
 @pytest.mark.integration

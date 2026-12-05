@@ -5,6 +5,7 @@ from __future__ import annotations
 from indenture.domain.enums import (
     BusinessDayConvention,
     DayCountConvention,
+    DiscountDateBasis,
     GenerationDirection,
     InstrumentType,
     QuoteBasis,
@@ -34,6 +35,7 @@ class ScheduleConfigSchema(StrictSchemaModel):
     business_day_convention: BusinessDayConvention
     calendar_id: NonEmptyStr
     calendar_version: NonEmptyStr
+    holidays: tuple[StrictISODate, ...] | None = None
 
 
 class SettlementConfigSchema(StrictSchemaModel):
@@ -51,6 +53,7 @@ class YieldConventionSchema(StrictSchemaModel):
     method: YieldCompoundingMethod
     compounding_frequency_per_year: PositiveInt
     time_basis: DayCountConvention
+    discount_date_basis: DiscountDateBasis | None = None
 
 
 class QuoteConfigSchema(StrictSchemaModel):
@@ -71,7 +74,7 @@ class TermSheetProvenanceSchema(StrictSchemaModel):
 class TermSheetInput(StrictSchemaModel):
     """Top-level untrusted term-sheet input boundary schema."""
 
-    schema_version: NonEmptyStr
+    schema_version: NonEmptyStr | None = None
     instrument_id: NonEmptyStr
     instrument_type: InstrumentType
     currency: CurrencyCode
@@ -88,4 +91,4 @@ class TermSheetInput(StrictSchemaModel):
     settlement: SettlementConfigSchema
     yield_convention: YieldConventionSchema
     quote: QuoteConfigSchema
-    provenance: TermSheetProvenanceSchema
+    provenance: TermSheetProvenanceSchema | None = None

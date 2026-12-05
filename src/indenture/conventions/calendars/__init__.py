@@ -11,6 +11,7 @@ from indenture.conventions.calendars.models import (
 from indenture.conventions.calendars.registry import (
     DEFAULT_CALENDAR_REGISTRY,
     CalendarRegistry,
+    resolve_contract_calendars,
 )
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "CalendarRegistry",
     "adjust_date",
     "advance_business_days",
+    "resolve_contract_calendars",
     "resolve_settlement_date",
 ]

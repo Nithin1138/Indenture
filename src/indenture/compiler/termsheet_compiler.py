@@ -24,6 +24,7 @@ from indenture.domain.contract import (
 from indenture.domain.decimals import canonical_decimal_str, safe_value_preview
 from indenture.domain.enums import (
     DayCountConvention,
+    DiscountDateBasis,
     GenerationDirection,
     InstrumentType,
     StubRule,
@@ -45,6 +46,7 @@ class CompiledContractResult:
     contract: CanonicalBondContract
     convention_fingerprint: str
     provenance: ContractProvenance
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +109,20 @@ def compute_convention_fingerprint(contract: CanonicalBondContract) -> str:
 def _collect_semantic_errors(parsed: TermSheetInput) -> list[ErrorDetail]:
     errors: list[ErrorDetail] = []
 
-    if parsed.schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
+    if "schema_version" in parsed.model_fields_set and parsed.schema_version is None:
+        errors.append(
+            ErrorDetail(
+                code=ErrorCode.INVALID_INPUT_TYPE,
+                field_path="schema_version",
+                message="schema_version cannot be null when provided.",
+                remediation="Use supported schema_version '1.0' or omit schema_version.",
+                value_preview="null",
+            )
+        )
+    elif (
+        parsed.schema_version is not None
+        and parsed.schema_version not in _SUPPORTED_SCHEMA_VERSIONS
+    ):
         errors.append(
             ErrorDetail(
                 code=ErrorCode.UNSUPPORTED_CONVENTION,
@@ -118,6 +133,17 @@ def _collect_semantic_errors(parsed: TermSheetInput) -> list[ErrorDetail]:
                 ),
                 remediation="Use supported schema_version '1.0'.",
                 value_preview=safe_value_preview(parsed.schema_version),
+            )
+        )
+
+    if "provenance" in parsed.model_fields_set and parsed.provenance is None:
+        errors.append(
+            ErrorDetail(
+                code=ErrorCode.INVALID_INPUT_TYPE,
+                field_path="provenance",
+                message="provenance cannot be null when provided.",
+                remediation="Provide a provenance object or omit provenance.",
+                value_preview="null",
             )
         )
 
@@ -569,6 +595,23 @@ def _collect_semantic_errors(parsed: TermSheetInput) -> list[ErrorDetail]:
                 )
             )
 
+    if (
+        parsed.yield_convention.time_basis == DayCountConvention.ACT_ACT_ICMA
+        and parsed.yield_convention.discount_date_basis == DiscountDateBasis.ADJUSTED_PAYMENT_DATE
+    ):
+        errors.append(
+            ErrorDetail(
+                code=ErrorCode.UNSUPPORTED_CONVENTION,
+                field_path="yield_convention.discount_date_basis",
+                message=(
+                    "ACT_ACT_ICMA yield discounting requires UNADJUSTED_ACCRUAL_DATE "
+                    "and cannot use ADJUSTED_PAYMENT_DATE."
+                ),
+                remediation="Use UNADJUSTED_ACCRUAL_DATE or omit discount_date_basis.",
+                value_preview=parsed.yield_convention.discount_date_basis.value,
+            )
+        )
+
     return errors
 
 
@@ -576,7 +619,12 @@ def _build_provenance(
     parsed: TermSheetInput,
     contract: CanonicalBondContract,
 ) -> ContractProvenance:
-    source_kind = parsed.provenance.term_sheet_source
+    if parsed.provenance is not None:
+        source_kind = parsed.provenance.term_sheet_source
+        source_ref = parsed.provenance.source_reference
+    else:
+        source_kind = "EXTERNAL_INPUT"
+        source_ref = "OMITTED_PROVENANCE"
     raw_entries: list[tuple[str, str | None]] = [
         ("schema_version", contract.schema_version),
         ("instrument_id", contract.instrument_id),
@@ -646,8 +694,8 @@ def _build_provenance(
         path: FieldProvenance(path, raw_val, source_kind) for path, raw_val in raw_entries
     }
     return ContractProvenance(
-        term_sheet_source=parsed.provenance.term_sheet_source,
-        source_reference=parsed.provenance.source_reference,
+        term_sheet_source=source_kind,
+        source_reference=source_ref,
         field_sources=field_sources,
     )
 
@@ -674,14 +722,28 @@ def compile_term_sheet(raw: Mapping[str, Any]) -> CompiledContractResult:
     if semantic_errors:
         raise IndentureError(semantic_errors)
 
+    warnings: list[str] = []
+    if parsed.schema_version is None:
+        resolved_schema_version = "1.0"
+        warnings.append("schema_version omitted; defaulted to '1.0'.")
+    else:
+        resolved_schema_version = parsed.schema_version
+    if parsed.provenance is None:
+        warnings.append("provenance omitted; defaulted to EXTERNAL_INPUT / OMITTED_PROVENANCE.")
+
     roll_norm = (
         "EOM"
         if parsed.schedule.end_of_month
         else _normalize_roll_convention(parsed.schedule.roll_convention)
     )
+    inline_holidays = (
+        tuple(sorted(set(parsed.schedule.holidays)))
+        if parsed.schedule.holidays is not None
+        else None
+    )
 
     contract = CanonicalBondContract(
-        schema_version=parsed.schema_version,
+        schema_version=resolved_schema_version,
         instrument_id=parsed.instrument_id,
         instrument_type=parsed.instrument_type,
         currency=parsed.currency,
@@ -701,6 +763,7 @@ def compile_term_sheet(raw: Mapping[str, Any]) -> CompiledContractResult:
             business_day_convention=parsed.schedule.business_day_convention,
             calendar_id=parsed.schedule.calendar_id,
             calendar_version=parsed.schedule.calendar_version,
+            holidays=inline_holidays,
         ),
         accrual_day_count=parsed.accrual_day_count,
         settlement=SettlementSpec(
@@ -713,6 +776,7 @@ def compile_term_sheet(raw: Mapping[str, Any]) -> CompiledContractResult:
             method=parsed.yield_convention.method,
             compounding_frequency_per_year=parsed.yield_convention.compounding_frequency_per_year,
             time_basis=parsed.yield_convention.time_basis,
+            discount_date_basis=parsed.yield_convention.discount_date_basis,
         ),
         quote=QuoteSpec(
             basis=parsed.quote.basis,
@@ -727,6 +791,7 @@ def compile_term_sheet(raw: Mapping[str, Any]) -> CompiledContractResult:
         contract=contract,
         convention_fingerprint=fingerprint,
         provenance=provenance,
+        warnings=tuple(warnings),
     )
 
 

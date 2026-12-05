@@ -51,5 +51,6 @@ def validate_termsheet(
         convention_fingerprint=result["convention_fingerprint"],
         canonical_contract=result["canonical_contract"],
         provenance=result["provenance"],
+        warnings=result.get("warnings", []),
         errors=[ErrorDetailModel(**err) for err in result["errors"]],
     )

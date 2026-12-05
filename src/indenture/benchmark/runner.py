@@ -145,6 +145,7 @@ class ScalingPointRecord:
     parity_verified: bool
     succeeded_count: int
     failed_count: int
+    emit_receipt: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,6 +280,7 @@ def run_benchmark_suite(
     profile: str = "standard",
     workers: int | None = None,
     include_100k: bool = False,
+    lean: bool = False,
 ) -> BenchmarkSuiteResult:
     """Execute reproducible single-bond, scaling, break-even, and cProfile benchmarks."""
     if profile not in {"quick", "standard"}:
@@ -389,8 +391,12 @@ def run_benchmark_suite(
 
     scaling_records: list[ScalingPointRecord] = []
     for size in scaling_sizes:
+        emit_rec_for_size = not (lean or size >= 25_000)
         batch_items = build_mixed_batch_items(
-            size, include_arsc=False, include_risk=False, emit_receipt=True
+            size,
+            include_arsc=False,
+            include_risk=False,
+            emit_receipt=emit_rec_for_size,
         )
         t_seq0 = time.perf_counter_ns()
         seq_res = run_batch_valuations(
@@ -425,6 +431,7 @@ def run_benchmark_suite(
                 parity_verified=parity_ok,
                 succeeded_count=seq_res.succeeded_count,
                 failed_count=seq_res.failed_count,
+                emit_receipt=emit_rec_for_size,
             )
         )
 
@@ -501,6 +508,7 @@ def benchmark_to_canonical_dict(result: BenchmarkSuiteResult) -> dict[str, Any]:
         "scaling_curve": [
             {
                 "batch_size": s.batch_size,
+                "emit_receipt": s.emit_receipt,
                 "failed_count": s.failed_count,
                 "parity_verified": s.parity_verified,
                 "process_pool_throughput_per_sec": canonical_output_decimal_str(
@@ -579,15 +587,16 @@ def render_benchmark_markdown(result: BenchmarkSuiteResult) -> str:
             "",
             "## 3. Sequential vs. Spawn Process-Pool Scaling Curve (`INV-11` Parity)",
             "",
-            "| Batch Size | Workers | Seq Wall (ms) | Seq (val/s) | Pool Wall (ms) | "
-            "Pool (val/s) | Speedup | INV-11 Parity |",
-            "|---:|---:|---:|---:|---:|---:|---:|:---:|",
+            "| Batch Size | Receipt Mode | Workers | Seq Wall (ms) | Seq (val/s) | "
+            "Pool Wall (ms) | Pool (val/s) | Speedup | INV-11 Parity |",
+            "|---:|:---|---:|---:|---:|---:|---:|---:|:---:|",
         ]
     )
     for sc in result.scaling_curve:
         parity = "PASS" if sc.parity_verified else "FAIL"
+        mode_lbl = "full (`emit_receipt=ON`)" if sc.emit_receipt else "lean (`emit_receipt=OFF`)"
         lines.append(
-            f"| `{sc.batch_size}` | `{sc.workers}` | `{sc.sequential_wall_ms:.2f}` | "
+            f"| `{sc.batch_size}` | {mode_lbl} | `{sc.workers}` | `{sc.sequential_wall_ms:.2f}` | "
             f"`{sc.sequential_throughput_per_sec:.1f}` | `{sc.process_pool_wall_ms:.2f}` | "
             f"`{sc.process_pool_throughput_per_sec:.1f}` | `{sc.speedup_ratio:.2f}x` | "
             f"{parity} |"

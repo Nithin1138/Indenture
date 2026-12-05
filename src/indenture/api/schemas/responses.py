@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ApiResponseModel(BaseModel):
@@ -55,6 +55,7 @@ class CapabilitiesResponse(ApiResponseModel):
     stub_rules: list[str]
     generation_directions: list[str]
     yield_compounding_methods: list[str]
+    discount_date_bases: list[str] = Field(default_factory=list)
     quote_bases: list[str]
     rounding_modes: list[str]
     market_data_types: list[str]
@@ -103,4 +104,5 @@ class ValidateTermSheetResponse(ApiResponseModel):
     convention_fingerprint: str | None = None
     canonical_contract: dict[str, Any] | None = None
     provenance: dict[str, Any] | None = None
+    warnings: list[str] = Field(default_factory=list)
     errors: list[ErrorDetailModel]

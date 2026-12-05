@@ -108,6 +108,32 @@ class BatchItemResult:
             "status": self.status,
         }
 
+    def to_lean_dict(self) -> dict[str, object]:
+        """Serialize compact item outcome omitting full ~51 KB embedded receipts."""
+        return {
+            "accrued_interest_per_100": (
+                canonical_output_decimal_str(self.accrued_interest_per_100)
+                if self.accrued_interest_per_100 is not None
+                else None
+            ),
+            "clean_price_per_100": (
+                canonical_output_decimal_str(self.clean_price_per_100)
+                if self.clean_price_per_100 is not None
+                else None
+            ),
+            "dirty_price_per_100": (
+                canonical_output_decimal_str(self.dirty_price_per_100)
+                if self.dirty_price_per_100 is not None
+                else None
+            ),
+            "errors": [dict(err) for err in self.errors],
+            "input_index": self.input_index,
+            "instrument_id": self.instrument_id,
+            "item_id": self.item_id,
+            "receipt_calculation_hash": self.receipt_calculation_hash,
+            "status": self.status,
+        }
+
 
 @dataclass(frozen=True, slots=True)
 class BatchExecutionResult:
@@ -249,6 +275,171 @@ _OPTIONAL_ITEM_KEYS = frozenset(
 _ALL_ITEM_KEYS = _REQUIRED_ITEM_KEYS | _OPTIONAL_ITEM_KEYS
 
 
+def parse_batch_item_mapping(
+    entry: object,
+    *,
+    idx: int,
+    seen_ids: set[str],
+    field_prefix: str = "manifest.items",
+) -> BatchItemSpec | InvalidBatchManifestItem:
+    """Parse one batch item JSON mapping with strict structure and error isolation."""
+    if not isinstance(entry, Mapping):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=f"{field_prefix}[{idx}]",
+                    message="Each batch item entry must be a JSON object.",
+                    remediation="Ensure every item entry is a JSON object.",
+                )
+            ]
+        )
+    item_id_raw = entry.get("item_id")
+    if not isinstance(item_id_raw, str) or not item_id_raw.strip():
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.MISSING_REQUIRED_TERM,
+                    field_path=f"{field_prefix}[{idx}].item_id",
+                    message="Every batch item must define a unique non-empty string item_id.",
+                    remediation="Assign a unique item_id string per item.",
+                )
+            ]
+        )
+    item_id = item_id_raw.strip()
+    if item_id in seen_ids:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=f"{field_prefix}[{idx}].item_id",
+                    message=f"Duplicate batch item_id {item_id!r}.",
+                    remediation="Ensure every batch item has a unique item_id.",
+                )
+            ]
+        )
+    seen_ids.add(item_id)
+
+    try:
+        missing_item = sorted(_REQUIRED_ITEM_KEYS - set(entry.keys()))
+        extra_item = sorted(set(entry.keys()) - _ALL_ITEM_KEYS)
+        if missing_item or extra_item:
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=(
+                            ErrorCode.MISSING_REQUIRED_TERM
+                            if missing_item
+                            else ErrorCode.INVALID_INPUT_TYPE
+                        ),
+                        field_path=f"{field_prefix}[{idx}]",
+                        message=(
+                            f"Item {item_id!r} keys invalid "
+                            f"(missing={missing_item}, extra={extra_item})."
+                        ),
+                        remediation="Provide required batch item keys with no unknown fields.",
+                    )
+                ]
+            )
+        raw_ts = entry["termsheet"]
+        if not isinstance(raw_ts, Mapping):
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path=f"{field_prefix}[{idx}].termsheet",
+                        message="termsheet must be a JSON object.",
+                        remediation="Supply a term-sheet JSON object.",
+                    )
+                ]
+            )
+        raw_pol = entry["quality_policy"]
+        if not isinstance(raw_pol, Mapping):
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path=f"{field_prefix}[{idx}].quality_policy",
+                        message="quality_policy must be an explicit policy JSON object.",
+                        remediation="Supply an explicit MarketQualityPolicy JSON object.",
+                    )
+                ]
+            )
+        raw_as_of = entry["as_of"]
+        if not isinstance(raw_as_of, str):
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path=f"{field_prefix}[{idx}].as_of",
+                        message="as_of must be an ISO-8601 datetime string.",
+                        remediation="Provide a timezone-aware ISO-8601 string.",
+                    )
+                ]
+            )
+        obs = extract_observation_mappings(entry["market"])
+
+        target_raw = entry.get("target_data_type")
+        target_dtype: MarketDataType | None = None
+        if target_raw is not None:
+            if not isinstance(target_raw, str):
+                raise IndentureError(
+                    [
+                        ErrorDetail(
+                            code=ErrorCode.INVALID_INPUT_TYPE,
+                            field_path=f"{field_prefix}[{idx}].target_data_type",
+                            message="target_data_type must be a MarketDataType string or null.",
+                            remediation="Supply YIELD, CLEAN_PRICE, DIRTY_PRICE, or null.",
+                        )
+                    ]
+                )
+            try:
+                target_dtype = MarketDataType(target_raw)
+            except ValueError as exc:
+                raise IndentureError(
+                    [
+                        ErrorDetail(
+                            code=ErrorCode.INVALID_INPUT_TYPE,
+                            field_path=f"{field_prefix}[{idx}].target_data_type",
+                            message=f"Unsupported target_data_type {target_raw!r}.",
+                            remediation="Use a valid MarketDataType enum value.",
+                        )
+                    ]
+                ) from exc
+
+        def _opt_flag(key: str, default: bool, row: Mapping[object, Any], row_idx: int) -> bool:
+            val = row.get(key, default)
+            if not isinstance(val, bool):
+                raise IndentureError(
+                    [
+                        ErrorDetail(
+                            code=ErrorCode.INVALID_INPUT_TYPE,
+                            field_path=f"{field_prefix}[{row_idx}].{key}",
+                            message=f"Field '{key}' must be a boolean.",
+                            remediation=f"Set '{key}' to true or false.",
+                        )
+                    ]
+                )
+            return val
+
+        return BatchItemSpec(
+            item_id=item_id,
+            termsheet=MappingProxyType(_copy_mapping_plain(raw_ts)),
+            observations=obs,
+            as_of=raw_as_of,
+            quality_policy=_copy_mapping_plain(raw_pol),
+            target_data_type=target_dtype,
+            include_arsc=_opt_flag("include_arsc", False, entry, idx),
+            include_risk=_opt_flag("include_risk", False, entry, idx),
+            emit_receipt=_opt_flag("emit_receipt", True, entry, idx),
+        )
+    except IndentureError as exc:
+        return InvalidBatchManifestItem(
+            item_id=item_id,
+            errors=tuple(detail.to_dict() for detail in exc.details),
+        )
+
+
 def parse_batch_manifest_mapping(
     raw: Mapping[str, object],
 ) -> tuple[str, tuple[BatchItemSpec | InvalidBatchManifestItem, ...]]:
@@ -318,164 +509,8 @@ def parse_batch_manifest_mapping(
         )
 
     seen_ids: set[str] = set()
-    parsed: list[BatchItemSpec | InvalidBatchManifestItem] = []
-    for idx, entry in enumerate(raw_items):
-        if not isinstance(entry, Mapping):
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=f"manifest.items[{idx}]",
-                        message="Each batch item entry must be a JSON object.",
-                        remediation="Ensure every item in manifest.items is a JSON object.",
-                    )
-                ]
-            )
-        item_id_raw = entry.get("item_id")
-        if not isinstance(item_id_raw, str) or not item_id_raw.strip():
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.MISSING_REQUIRED_TERM,
-                        field_path=f"manifest.items[{idx}].item_id",
-                        message="Every batch item must define a unique non-empty string item_id.",
-                        remediation="Assign a unique item_id string per item.",
-                    )
-                ]
-            )
-        item_id = item_id_raw.strip()
-        if item_id in seen_ids:
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=f"manifest.items[{idx}].item_id",
-                        message=f"Duplicate batch item_id {item_id!r}.",
-                        remediation="Ensure every batch item has a unique item_id.",
-                    )
-                ]
-            )
-        seen_ids.add(item_id)
-
-        try:
-            missing_item = sorted(_REQUIRED_ITEM_KEYS - set(entry.keys()))
-            extra_item = sorted(set(entry.keys()) - _ALL_ITEM_KEYS)
-            if missing_item or extra_item:
-                raise IndentureError(
-                    [
-                        ErrorDetail(
-                            code=(
-                                ErrorCode.MISSING_REQUIRED_TERM
-                                if missing_item
-                                else ErrorCode.INVALID_INPUT_TYPE
-                            ),
-                            field_path=f"manifest.items[{idx}]",
-                            message=(
-                                f"Item {item_id!r} keys invalid "
-                                f"(missing={missing_item}, extra={extra_item})."
-                            ),
-                            remediation="Provide required batch item keys with no unknown fields.",
-                        )
-                    ]
-                )
-            raw_ts = entry["termsheet"]
-            if not isinstance(raw_ts, Mapping):
-                raise IndentureError(
-                    [
-                        ErrorDetail(
-                            code=ErrorCode.INVALID_INPUT_TYPE,
-                            field_path=f"manifest.items[{idx}].termsheet",
-                            message="termsheet must be a JSON object.",
-                            remediation="Supply a term-sheet JSON object.",
-                        )
-                    ]
-                )
-            raw_pol = entry["quality_policy"]
-            if not isinstance(raw_pol, Mapping):
-                raise IndentureError(
-                    [
-                        ErrorDetail(
-                            code=ErrorCode.INVALID_INPUT_TYPE,
-                            field_path=f"manifest.items[{idx}].quality_policy",
-                            message="quality_policy must be an explicit policy JSON object.",
-                            remediation="Supply an explicit MarketQualityPolicy JSON object.",
-                        )
-                    ]
-                )
-            raw_as_of = entry["as_of"]
-            if not isinstance(raw_as_of, str):
-                raise IndentureError(
-                    [
-                        ErrorDetail(
-                            code=ErrorCode.INVALID_INPUT_TYPE,
-                            field_path=f"manifest.items[{idx}].as_of",
-                            message="as_of must be an ISO-8601 datetime string.",
-                            remediation="Provide a timezone-aware ISO-8601 string.",
-                        )
-                    ]
-                )
-            obs = extract_observation_mappings(entry["market"])
-
-            target_raw = entry.get("target_data_type")
-            target_dtype: MarketDataType | None = None
-            if target_raw is not None:
-                if not isinstance(target_raw, str):
-                    raise IndentureError(
-                        [
-                            ErrorDetail(
-                                code=ErrorCode.INVALID_INPUT_TYPE,
-                                field_path=f"manifest.items[{idx}].target_data_type",
-                                message="target_data_type must be a MarketDataType string or null.",
-                                remediation="Supply YIELD, CLEAN_PRICE, DIRTY_PRICE, or null.",
-                            )
-                        ]
-                    )
-                try:
-                    target_dtype = MarketDataType(target_raw)
-                except ValueError as exc:
-                    raise IndentureError(
-                        [
-                            ErrorDetail(
-                                code=ErrorCode.INVALID_INPUT_TYPE,
-                                field_path=f"manifest.items[{idx}].target_data_type",
-                                message=f"Unsupported target_data_type {target_raw!r}.",
-                                remediation="Use a valid MarketDataType enum value.",
-                            )
-                        ]
-                    ) from exc
-
-            def _opt_flag(key: str, default: bool, row: Mapping[str, object], row_idx: int) -> bool:
-                val = row.get(key, default)
-                if not isinstance(val, bool):
-                    raise IndentureError(
-                        [
-                            ErrorDetail(
-                                code=ErrorCode.INVALID_INPUT_TYPE,
-                                field_path=f"manifest.items[{row_idx}].{key}",
-                                message=f"Field '{key}' must be a boolean.",
-                                remediation=f"Set '{key}' to true or false.",
-                            )
-                        ]
-                    )
-                return val
-
-            spec = BatchItemSpec(
-                item_id=item_id,
-                termsheet=MappingProxyType(_copy_mapping_plain(raw_ts)),
-                observations=obs,
-                as_of=raw_as_of,
-                quality_policy=_copy_mapping_plain(raw_pol),
-                target_data_type=target_dtype,
-                include_arsc=_opt_flag("include_arsc", False, entry, idx),
-                include_risk=_opt_flag("include_risk", False, entry, idx),
-                emit_receipt=_opt_flag("emit_receipt", True, entry, idx),
-            )
-            parsed.append(spec)
-        except IndentureError as exc:
-            parsed.append(
-                InvalidBatchManifestItem(
-                    item_id=item_id,
-                    errors=tuple(detail.to_dict() for detail in exc.details),
-                )
-            )
+    parsed = [
+        parse_batch_item_mapping(entry, idx=idx, seen_ids=seen_ids)
+        for idx, entry in enumerate(raw_items)
+    ]
     return batch_id.strip(), tuple(parsed)

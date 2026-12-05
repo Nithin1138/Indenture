@@ -11,13 +11,15 @@ import pytest
 
 import indenture
 from indenture.cli import format_status_payload, main
+from indenture.domain.canonical import DEFAULT_ENGINE_VERSION
 
 
 @pytest.mark.unit
 def test_package_metadata_is_defined() -> None:
     """Package exposes valid version and current implementation status."""
     assert indenture.__version__ == "0.1.0"
-    assert indenture.PROJECT_STATUS == "trust-gate-and-arsc"
+    assert indenture.__version__ == DEFAULT_ENGINE_VERSION
+    assert indenture.PROJECT_STATUS == "receipts-and-replay"
 
 
 @pytest.mark.unit
@@ -31,7 +33,7 @@ def test_cli_status_returns_zero_and_valid_json(capsys: pytest.CaptureFixture[st
     assert payload["product"] == "Indenture"
     assert payload["package"] == "indenture"
     assert payload["version"] == indenture.__version__
-    assert payload["status"] == "trust-gate-and-arsc"
+    assert payload["status"] == "receipts-and-replay"
     assert payload == format_status_payload()
 
 

@@ -172,3 +172,34 @@ class SnapshotBoundValuationResult:
     solve_result: YieldSolveResult | None
     trust_decisions: tuple[ObservationTrustDecision, ...]
     arsc_certificate: ArscCertificate | None
+
+
+@dataclass(frozen=True, slots=True)
+class ArscFixedPrecisionRun:
+    """Fixed-precision valuation snapshot compared against ARSC and high-prec oracle."""
+
+    precision: int
+    dirty_price_per_100: Decimal
+    clean_price_per_100: Decimal
+    rounded_dirty_price_per_100: Decimal
+    rounded_clean_price_per_100: Decimal
+    matches_reference_rounded_dirty: bool
+    matches_reference_rounded_clean: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ArscReferenceComparison:
+    """Comparison of ARSC against fixed-precision runs and a high-precision oracle."""
+
+    arsc_certificate: ArscCertificate
+    reference_precision: int
+    reference_dirty_price_per_100: Decimal
+    reference_clean_price_per_100: Decimal
+    reference_accrued_interest_per_100: Decimal
+    reference_rounded_dirty_price_per_100: Decimal
+    reference_rounded_clean_price_per_100: Decimal
+    encloses_dirty_reference: bool
+    encloses_clean_reference: bool
+    encloses_accrued_reference: bool
+    zero_under_enclosures: bool
+    fixed_runs: tuple[ArscFixedPrecisionRun, ...]

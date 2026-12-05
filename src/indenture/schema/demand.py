@@ -21,6 +21,7 @@ from indenture.domain.enums import (
 from indenture.domain.errors import ErrorCode
 from indenture.schema.common import (
     AwareISODatetime,
+    ExactBool,
     NonEmptyStr,
     StrictFinancialDecimal,
     StrictSchemaModel,
@@ -87,17 +88,18 @@ class ObservedDemandInput(StrictSchemaModel):
 
 
 class InvestorOrderInput(StrictSchemaModel):
-    """Single investor order with limit yield or maximum reservation price."""
+    """Single investor order with limit yield, maximum price, or non-competitive flag."""
 
     order_id: NonEmptyStr
     instrument_id: NonEmptyStr
     quantity: StrictFinancialDecimal
     quantity_unit: NonEmptyStr
-    limit_type: OrderLimitType
-    limit_value: StrictFinancialDecimal
+    limit_type: OrderLimitType | None = None
+    limit_value: StrictFinancialDecimal | None = None
     valid_from: AwareISODatetime
     valid_until: AwareISODatetime
     source_type: NonEmptyStr
+    is_non_competitive: ExactBool = False
 
     @model_validator(mode="after")
     def _validate_order(self) -> InvestorOrderInput:
@@ -113,12 +115,26 @@ class InvestorOrderInput(StrictSchemaModel):
                 "Order valid_from must be strictly earlier than valid_until.",
                 "Ensure valid_from < valid_until.",
             )
-        if self.limit_type == OrderLimitType.MAXIMUM_PRICE and self.limit_value <= Decimal("0"):
-            raise custom_validation_error(
-                ErrorCode.INVALID_INPUT_TYPE,
-                "MAXIMUM_PRICE limit_value must be strictly positive (> 0).",
-                "Supply a positive maximum reservation price.",
-            )
+        if self.is_non_competitive:
+            if self.limit_type is not None or self.limit_value is not None:
+                raise custom_validation_error(
+                    ErrorCode.INVALID_INPUT_TYPE,
+                    "Non-competitive orders must set limit_type and limit_value to null.",
+                    "Omit limit_type and limit_value when is_non_competitive=true.",
+                )
+        else:
+            if self.limit_type is None or self.limit_value is None:
+                raise custom_validation_error(
+                    ErrorCode.MISSING_REQUIRED_TERM,
+                    "Competitive investor orders require both limit_type and limit_value.",
+                    "Provide MINIMUM_YIELD or MAXIMUM_PRICE with a finite limit_value.",
+                )
+            if self.limit_type == OrderLimitType.MAXIMUM_PRICE and self.limit_value <= Decimal("0"):
+                raise custom_validation_error(
+                    ErrorCode.INVALID_INPUT_TYPE,
+                    "MAXIMUM_PRICE limit_value must be strictly positive (> 0).",
+                    "Supply a positive maximum reservation price.",
+                )
         return self
 
 

@@ -95,6 +95,8 @@ markers = [
   "conformance: Convention registry and axiom conformance tests",
   "metamorphic: Metamorphic round-trip and perturbation consistency tests",
   "numerical: ARSC outward-interval enclosure and tick-boundary stability tests",
+  "demand: Observed arc/OLS, order-book demand curve, auction clearing, and recovery tests",
+  "replay: Canonical receipt hashing and version-aware deterministic replay tests",
   "external: Tests requiring optional external services (excluded from default runs)",
 ]
 

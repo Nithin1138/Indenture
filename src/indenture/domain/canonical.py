@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping, Sequence
 
+DEFAULT_ENGINE_VERSION = "0.1.0"
+
 _ESCAPES: dict[str, str] = {
     '"': '\\"',
     "\\": "\\\\",

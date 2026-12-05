@@ -12,6 +12,7 @@ from indenture.domain.contract import (
 )
 from indenture.domain.decimals import (
     canonical_decimal_str,
+    canonical_output_decimal_str,
     parse_strict_decimal,
     safe_value_preview,
 )
@@ -31,6 +32,7 @@ from indenture.domain.enums import (
     OrderLimitType,
     PriceBasis,
     QuoteBasis,
+    ReplayOutcome,
     RoundingMode,
     StubRule,
     TieBreakingRule,
@@ -61,6 +63,7 @@ __all__ = [
     "PriceBasis",
     "QuoteBasis",
     "QuoteSpec",
+    "ReplayOutcome",
     "RoundingMode",
     "ScheduleSpec",
     "SettlementSpec",
@@ -72,6 +75,7 @@ __all__ = [
     "YieldConventionSpec",
     "canonical_decimal_str",
     "canonical_json_encode",
+    "canonical_output_decimal_str",
     "parse_strict_decimal",
     "safe_value_preview",
     "sha256_canonical_json",

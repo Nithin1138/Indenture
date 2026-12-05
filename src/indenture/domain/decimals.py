@@ -205,3 +205,77 @@ def canonical_decimal_str(value: Decimal) -> str:
     if plain in {"", "-0"}:
         return "0"
     return plain
+
+
+def canonical_output_decimal_str(value: Decimal) -> str:
+    """Canonicalize any finite Decimal (including >64-digit ARSC or extreme exponents)."""
+    raw_val: object = value
+    if isinstance(raw_val, float):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.FLOAT_INPUT_FORBIDDEN,
+                    field_path="decimal",
+                    message="Binary float values cannot be serialized canonically.",
+                    remediation="Pass a finite Decimal instance.",
+                    value_preview=safe_value_preview(raw_val),
+                )
+            ]
+        )
+    if not isinstance(raw_val, Decimal):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path="decimal",
+                    message=f"Expected Decimal, got {type(raw_val).__name__}.",
+                    remediation="Supply a finite Decimal instance.",
+                    value_preview=safe_value_preview(value),
+                )
+            ]
+        )
+    if not value.is_finite():
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.NON_FINITE_DECIMAL,
+                    field_path="decimal",
+                    message="Non-finite Decimal (NaN, Infinity) cannot be serialized canonically.",
+                    remediation="Eliminate NaN and Infinity outputs.",
+                    value_preview=safe_value_preview(value),
+                )
+            ]
+        )
+    if value == Decimal("0"):
+        return "0"
+
+    tup = value.as_tuple()
+    digits = list(tup.digits)
+    exp = tup.exponent
+    if not isinstance(exp, int):
+        return "0"
+
+    while len(digits) > 1 and digits[-1] == 0:
+        digits.pop()
+        exp += 1
+    while digits and digits[0] == 0:
+        digits.pop(0)
+    if not digits:
+        return "0"
+
+    sign_prefix = "-" if tup.sign else ""
+    digits_str = "".join(str(d) for d in digits)
+
+    if 0 <= exp <= 64 and len(digits) + exp <= 320:
+        return sign_prefix + digits_str + ("0" * exp)
+    if -300 <= exp < 0 and max(len(digits), -exp) <= 320:
+        frac_len = -exp
+        if len(digits) > frac_len:
+            split = len(digits) - frac_len
+            return f"{sign_prefix}{digits_str[:split]}.{digits_str[split:]}"
+        zeros = "0" * (frac_len - len(digits))
+        return f"{sign_prefix}0.{zeros}{digits_str}"
+
+    adj = exp + len(digits) - 1
+    coeff = digits_str[0] if len(digits) == 1 else f"{digits_str[0]}.{digits_str[1:]}"
+    return f"{sign_prefix}{coeff}E{adj:+d}"

@@ -8,7 +8,7 @@
 [![Security](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Project Status:** **Market-data trust gate and ARSC interval modules complete** (governance, CI/CD, mathematical specification, strict boundary schemas, canonical contract compiler, frozen convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded interval arithmetic, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded Newton-bisection solver, duration/convexity/DV01 analytics, and forward ARSC tick-stability certificates). Demand analytics, receipts, and replay pipelines are specified in [`docs/product/PRD.md`](docs/product/PRD.md) and [`MATHEMATICAL_SPECIFICATION.md`](docs/financial-model/MATHEMATICAL_SPECIFICATION.md) and remain **planned**.
+> **Project Status:** **Canonical receipts, stage digests & deterministic replay complete** (governance, CI/CD, mathematical specification, strict boundary schemas, canonical contract compiler, frozen convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded interval arithmetic, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded Newton-bisection solver, duration/convexity/DV01 analytics, forward ARSC tick-stability certificates & fixed-vs-600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 evidence receipts with stage digests, version-aware deterministic replay, and CLI `validate`/`price`/`replay`/`verify`). Research runners (`research/`), C2D/ablation experiments, and benchmark orchestration remain **planned**.
 
 ---
 
@@ -29,21 +29,21 @@ Fixed-income valuation pipelines frequently fail not because basic present-value
 - **Packaged Python 3.12+ distribution** (`indenture`) using `pyproject.toml` and a pinned `uv.lock` lockfile.
 - **Pure domain models, typed errors & provenance** (`indenture.domain`, `indenture.provenance`): Immutable `CanonicalBondContract`, strict ASCII `Decimal` validation rejecting binary floats and non-finite/oversized values, and structured `IndentureError` codes.
 - **Term-sheet, market-snapshot & demand schemas** (`indenture.schema`): Strict Pydantic boundary validation forbidding unknown fields and implicit defaults.
-- **Canonical contract compiler & CLI** (`indenture.compiler`, `indenture validate --termsheet <path>`, `indenture status`, `indenture --version`): Deterministic `convention_fingerprint` hashing and item-isolated batch compilation without network access.
+- **Canonical contract compiler & CLI** (`indenture.compiler`, `indenture status`, `indenture validate`, `indenture price`, `indenture replay`, `indenture verify`, `indenture --version`): Deterministic `convention_fingerprint` hashing, item-isolated batch compilation, explicit policy gating, and offline receipt valuation/verification without network access.
 - **Convention registries, calendars & six day counts** (`indenture.conventions`): Frozen `DayCountRegistry` and `CalendarRegistry`, `WEEKEND_ONLY` and labelled sample `EXAMPLE_INR_CALENDAR` calendars, business-day adjustments, `T+k` settlement lags, and conformance-tested `30_360_US_NASD`, `30E_360_EURO`, `ACT_360`, `ACT_365F`, `ACT_ACT_ISDA`, and `ACT_ACT_ICMA` implementations under isolated exact/Decimal arithmetic.
 - **Bond schedule compiler** (`indenture.schedule`): Forward/backward compilation, `EOM` and `DAY_DD` clamping, short/long initial and final stubs, nominal reference grids, `min(u_N, p_N)` maturity checks, and symmetric intermediate payment-boundary guards.
 - **Decimal numerical policy, outward-rounded intervals, cash-flow generator & periodic yield pricer** (`indenture.numerics`, `indenture.cashflows`, `indenture.pricing`): Explicit isolated `DecimalPolicy` (`prec=50`, `ROUND_HALF_EVEN`, signal traps & arithmetic flag capture), exact rational quote-tick rounding (`round_to_tick`), outward-rounded `DecimalInterval` operations (`+`, `-`, `*`, `/` excluding zero, `ln`, `exp`), per-100 and contractual cash-flow ledgers, accrued interest, nominal periodic discounting (`1 + y/m_y > 0`, `ACT_ACT_ICMA` discounting to unadjusted `u_i`) with full per-flow PV traces, and safeguarded Newton-bisection price-to-yield solver supporting clean/dirty targets and valid negative yields.
 - **Market-data trust gate & immutable snapshots** (`indenture.marketdata`, `indenture.pricing.value_bond_from_snapshot`): Explicit per-data-type policies (`YIELD`, `CLEAN_PRICE`, `DIRTY_PRICE`, `DISCOUNT_FACTOR`), `ACCEPT` / `WARN` / `REJECT` decisions with reason codes, instrument/currency/unit/staleness/future-timestamp/conflict/outlier checks without silent imputation or clipping, immutable SHA-256 `ValidatedMarketSnapshot` binding, and single-snapshot valuation isolation.
-- **Adaptive Rounding Stability Certificate (ARSC)** (`indenture.pricing.certify_forward_price_stability`): Outward-rounded rational re-enclosure across adaptive precision ladders (`50 -> 80 -> 120 -> 180 -> 256`) on the forward nominal periodic yield-to-price path (`STABLE` vs. explicit `ROUNDING_UNRESOLVED` at midpoint boundaries).
+- **Adaptive Rounding Stability Certificate (ARSC)** (`indenture.pricing.certify_forward_price_stability`, `compare_arsc_against_references`): Outward-rounded rational re-enclosure across adaptive precision ladders (`50 -> 80 -> 120 -> 180 -> 256`) on the forward nominal periodic yield-to-price path (`STABLE` vs. explicit `ROUNDING_UNRESOLVED` at midpoint boundaries), plus fixed-precision vs. `>= 512`-digit oracle enclosure comparisons.
 - **Bond risk analytics** (`indenture.risk`): Analytical Macaulay duration, modified duration, convexity, explicitly signed central finite-difference and 1 bp downward bump DV01/PV01, and repricing finite-difference convergence checks.
+- **Separated demand elasticity & auction clearing** (`indenture.demand`): Orthogonal `estimation_mode` (`OBSERVED_PRICE_QUANTITY` vs. `ORDERBOOK_IMPLIED`) and `data_provenance` (`EMPIRICAL` vs. `SYNTHETIC_EXPERIMENT`), two-point midpoint arc elasticity, gated multi-point log-log OLS with comparability & endogeneity caveats, kernel-mapped reservation demand curves without spurious point derivatives at step jumps, yield-to-price chain-rule transformation, explicit `UNIFORM_PRICE` / `MULTIPLE_PRICE` auction clearing with Hamilton lot allocation, and seeded zero-float synthetic generators.
+- **Canonical receipts & deterministic replay** (`indenture.receipts`, `indenture.replay`): Recursive pure-Python canonical JSON serialization, `canonical_output_decimal_str` for high-precision ARSC values, SHA-256 `calculation_hash` over normalized calculation payload + schema/engine/algorithm versions (isolated from `non_deterministic_metadata`), per-stage SHA-256 `stage_hashes` (`contract_hash`, `market_snapshot_hash`, `schedule_hash`, `cashflow_hash`, `valuation_hash`, `arsc_hash`, `verification_hash`), `INV-12` `BLOCKED_ROUNDING_UNRESOLVED` enforcement, and version-aware full-pipeline replay checking `trusted_digest` against tampering (`VERIFIED`, `MISMATCH`, `UNSUPPORTED_VERSION`).
 - **Production-grade CI, security, and release automation** via GitHub Actions (SHA-pinned third-party actions, least-privilege tokens, Ruff lint/format, `mypy --strict`, pytest suites with coverage, `pip-audit`, Dependabot, and version-tag distribution packaging).
 - **Containerized build definition** (`Dockerfile`) and unified local/CI command runner (`Makefile`).
 
 ### Planned
 
-- **Demand elasticity analytics** (*Planned*): Strictly separated `estimation_mode` (`OBSERVED_PRICE_QUANTITY` with arc & gated multi-point log-log diagnostics, and `ORDERBOOK_IMPLIED` via yield-limit reservation price mapping & stepwise cumulative demand) and `data_provenance` (`EMPIRICAL` vs. `SYNTHETIC_EXPERIMENT`).
-- **Canonical receipts & deterministic replay** (*Planned*): Canonical JSON serialization, SHA-256 calculation payload digests, and version-aware replay verification.
-- **Convention-to-Demand (C2D) research experiments & ablations** (*Planned*): Controlled perturbation experiments with fixed seeds and independent reference vectors.
+- **Convention-to-Demand (C2D) research experiments, benchmarks & ablations** (*Planned*): Controlled perturbation experiments with fixed seeds, scaling throughput benchmarks, and final submission synthesis (`SUBMISSION.md`).
 
 ---
 
@@ -89,7 +89,7 @@ See [`docs/architecture/README.md`](docs/architecture/README.md) for module boun
 | Language | Python `>=3.12,<3.15` (baseline `3.12`) | Active |
 | Packaging & Lockfile | `uv` (`uv.lock`) + `hatchling` | Active |
 | Boundary Validation | `pydantic` (`>=2.10,<3.0`) | Locked |
-| Numerical Core | Python stdlib `decimal.Decimal` & `fractions.Fraction` | Active (Conventions, Cash Flows, Pricer, Solver, Risk, ARSC) |
+| Numerical Core | Python stdlib `decimal.Decimal` & `fractions.Fraction` | Active (Conventions, Cash Flows, Pricer, Solver, Risk, ARSC, Demand, Receipts, Replay) |
 | Linting & Formatting | `ruff` | Active |
 | Static Type Checking | `mypy --strict` | Active |
 | Testing & Verification | `pytest`, `pytest-cov`, `hypothesis` | Active |
@@ -154,6 +154,9 @@ make test-conformance  # Convention & calendar axiom checks
 make test-integration  # CLI subprocess integration tests
 make test-property     # Hypothesis property-based tests
 make test-metamorphic  # Metamorphic round-trip & FD repricing tests
+make test-numerical    # ARSC interval enclosure & tick stability tests
+make test-demand       # Observed arc/OLS, order-book, auction & synthetic recovery tests
+make test-replay       # Canonical receipt hashing & deterministic replay tests
 make test-regression   # Governance and layering regression tests
 make test              # Full deterministic suite + coverage XML/JUnit XML
 make audit             # Dependency vulnerability scan (pip-audit)
@@ -184,7 +187,7 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 
 ## Known Limitations
 
-- **Current implementation scope:** Current modules provide strict input schemas, typed domain errors, canonical contract compilation, CLI validation (`indenture validate` / `indenture status`), versioned convention/calendar registries, six day-count implementations, schedule compilation, Decimal numerical policy, outward-rounded intervals, market-data trust gates and immutable snapshots, contractual cash-flow generation, baseline periodic-compounding yield pricing, safeguarded price-to-yield solving, risk sensitivities, and forward ARSC stability certificates. Receipt replay and demand estimation modules are **not yet implemented**.
+- **Current implementation scope:** Current modules provide strict input schemas, typed domain errors, canonical contract compilation, CLI validation/pricing/replay (`indenture status`, `indenture validate`, `indenture price`, `indenture replay`, `indenture verify`), versioned convention/calendar registries, six day-count implementations, schedule compilation, Decimal numerical policy, outward-rounded intervals, market-data trust gates and immutable snapshots, contractual cash-flow generation, baseline periodic-compounding yield pricing, safeguarded price-to-yield solving, risk sensitivities, forward ARSC stability certificates and high-precision reference comparisons, separated observed/order-book demand analytics, and canonical SHA-256 evidence receipts with deterministic replay. Batch CLI, C2D/benchmark orchestration runners, and final submission packaging are **not yet implemented**.
 - **Instrument scope (when implemented):** Release 1 targets fixed-rate bullet bonds and zero-coupon bonds under explicit conventions. Floating-rate notes, callable/putable bonds, inflation-linked bonds, and live market-data feeds are explicitly out of scope.
 - **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. Any future SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
 

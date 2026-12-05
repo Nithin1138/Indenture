@@ -35,6 +35,8 @@ def test_core_packages_respect_acyclic_layering_and_io_isolation(repo_root: Path
         "csv",
         "tempfile",
         "shutil",
+        "random",
+        "secrets",
     }
     allowed_internal_deps: dict[str, frozenset[str]] = {
         "domain": frozenset({"domain"}),
@@ -57,6 +59,47 @@ def test_core_packages_respect_acyclic_layering_and_io_isolation(repo_root: Path
         ),
         "risk": frozenset(
             {"risk", "domain", "conventions", "schedule", "cashflows", "numerics", "pricing"}
+        ),
+        "demand": frozenset(
+            {
+                "demand",
+                "domain",
+                "conventions",
+                "schedule",
+                "cashflows",
+                "numerics",
+                "pricing",
+                "risk",
+            }
+        ),
+        "receipts": frozenset(
+            {
+                "receipts",
+                "domain",
+                "provenance",
+                "conventions",
+                "schedule",
+                "cashflows",
+                "numerics",
+                "marketdata",
+                "pricing",
+                "risk",
+            }
+        ),
+        "replay": frozenset(
+            {
+                "replay",
+                "receipts",
+                "domain",
+                "provenance",
+                "conventions",
+                "schedule",
+                "cashflows",
+                "numerics",
+                "marketdata",
+                "pricing",
+                "risk",
+            }
         ),
     }
     banned_calls = {
@@ -126,6 +169,9 @@ def test_core_packages_contain_no_float_literals(repo_root: Path) -> None:
         "cashflows",
         "pricing",
         "risk",
+        "demand",
+        "receipts",
+        "replay",
     ):
         pkg_dir = repo_root / "src" / "indenture" / subpkg
         for py_file in pkg_dir.rglob("*.py"):

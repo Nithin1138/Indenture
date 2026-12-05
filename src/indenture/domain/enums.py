@@ -125,6 +125,14 @@ class ArscStatus(StrEnum):
     ROUNDING_UNRESOLVED = "ROUNDING_UNRESOLVED"
 
 
+class ReplayOutcome(StrEnum):
+    """Deterministic receipt verification and replay outcome."""
+
+    VERIFIED = "VERIFIED"
+    MISMATCH = "MISMATCH"
+    UNSUPPORTED_VERSION = "UNSUPPORTED_VERSION"
+
+
 class PriceBasis(StrEnum):
     """Price basis for demand observations, order books, and targets."""
 

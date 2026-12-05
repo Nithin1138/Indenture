@@ -41,6 +41,7 @@ from indenture.pricing import (
     ARSC_PATH_SCOPE,
     ARSC_SCOPE_DISCLAIMER,
     certify_forward_price_stability,
+    compare_arsc_against_references,
     price_bond_from_yield,
 )
 from indenture.schedule import compile_schedule
@@ -372,3 +373,44 @@ def test_arsc_extreme_tick_scaling_zcb_stubs_and_error_guards(
     )
     assert tight_ovf_cert.status == ArscStatus.ROUNDING_UNRESOLVED
     assert "INTERVAL_OVERFLOW_OR_LIMIT" in tight_ovf_cert.steps[-1].arithmetic_flags
+
+
+@pytest.mark.numerical
+def test_arsc_fixed_vs_high_precision_reference_comparison(
+    valid_bullet_termsheet_dict: dict[str, Any],
+) -> None:
+    """FR-NUM-06: compare_arsc_against_references verifies zero under-enclosures vs prec=600."""
+    raw = deepcopy(valid_bullet_termsheet_dict)
+    raw["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    raw["accrual_day_count"] = DayCountConvention.ACT_365F.value
+    raw["yield_convention"]["time_basis"] = DayCountConvention.ACT_365F.value
+    raw["yield_convention"]["compounding_frequency_per_year"] = 12
+    contract = compile_term_sheet(raw).contract
+    cal = DEFAULT_CALENDAR_REGISTRY.get(
+        contract.schedule.calendar_id, contract.schedule.calendar_version
+    )
+    sched = compile_schedule(contract, cal)
+    ledger = generate_cash_flows(contract, sched)
+
+    comp = compare_arsc_against_references(
+        contract,
+        sched,
+        ledger,
+        "0.0725",
+        fixed_precisions=(12, 50, 120),
+        reference_precision=600,
+    )
+    assert comp.reference_precision == 600
+    assert comp.arsc_certificate.status == ArscStatus.STABLE
+    assert comp.encloses_dirty_reference is True
+    assert comp.encloses_clean_reference is True
+    assert comp.encloses_accrued_reference is True
+    assert comp.zero_under_enclosures is True
+    assert [run.precision for run in comp.fixed_runs] == [12, 50, 120]
+    assert comp.fixed_runs[-1].matches_reference_rounded_dirty is True
+    assert comp.fixed_runs[-1].matches_reference_rounded_clean is True
+
+    # Reject non-high reference precision (< 512) cleanly
+    with pytest.raises(IndentureError) as exc_ref:
+        compare_arsc_against_references(contract, sched, ledger, "0.0725", reference_precision=256)
+    assert exc_ref.value.details[0].code == ErrorCode.INVALID_INPUT_TYPE

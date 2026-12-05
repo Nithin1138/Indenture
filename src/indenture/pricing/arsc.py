@@ -32,8 +32,11 @@ from indenture.pricing.kernel import prepare_valuation_context
 from indenture.pricing.models import (
     ArscCertificate,
     ArscComponentStability,
+    ArscFixedPrecisionRun,
+    ArscReferenceComparison,
     ArscStepEvidence,
 )
+from indenture.pricing.yield_pricer import price_bond_from_yield
 from indenture.schedule.models import BondSchedule
 
 DEFAULT_ARSC_PRECISION_LADDER: tuple[int, ...] = (50, 80, 120, 180, 256)
@@ -404,4 +407,134 @@ def certify_forward_price_stability(
         certified_accrued_interest_per_100=None,
         steps=tuple(steps),
         unresolved_reason=last_reason or f"Rounding unresolved across precision ladder {ladder}.",
+    )
+
+
+def compare_arsc_against_references(
+    contract: CanonicalBondContract,
+    schedule: BondSchedule,
+    ledger: CashFlowLedger,
+    yield_annual: Decimal | str | int,
+    *,
+    fixed_precisions: Sequence[int] = (50, 120),
+    reference_precision: int = 600,
+    precision_ladder: Sequence[int] = DEFAULT_ARSC_PRECISION_LADDER,
+    day_count_registry: DayCountRegistry = DEFAULT_DAY_COUNT_REGISTRY,
+    base_policy: DecimalPolicy = DEFAULT_DECIMAL_POLICY,
+) -> ArscReferenceComparison:
+    """Audit ARSC enclosures against fixed-precision runs and a high-precision oracle."""
+    if (
+        isinstance(reference_precision, bool)
+        or not isinstance(reference_precision, int)
+        or reference_precision < 512
+        or reference_precision > 1000
+    ):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path="arsc.reference_precision",
+                    message="reference_precision must be an integer in [512, 1000].",
+                    remediation="Supply reference_precision >= 512 (default 600).",
+                )
+            ]
+        )
+    for fp in fixed_precisions:
+        if isinstance(fp, bool) or not isinstance(fp, int) or fp <= 0 or fp > 1000:
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path="arsc.fixed_precisions",
+                        message="Each fixed precision must be an integer in [1, 1000].",
+                        remediation="Supply positive integer precisions <= 1000.",
+                    )
+                ]
+            )
+
+    cert = certify_forward_price_stability(
+        contract,
+        schedule,
+        ledger,
+        yield_annual,
+        precision_ladder=precision_ladder,
+        day_count_registry=day_count_registry,
+        base_policy=base_policy,
+    )
+    ref_policy = DecimalPolicy(
+        policy_version=base_policy.policy_version,
+        prec=reference_precision,
+        rounding_mode=base_policy.rounding_mode,
+        emin=base_policy.emin,
+        emax=base_policy.emax,
+        clamp=base_policy.clamp,
+        traps=base_policy.traps,
+    )
+    ref_val = price_bond_from_yield(
+        contract,
+        schedule,
+        ledger,
+        yield_annual,
+        day_count_registry=day_count_registry,
+        policy=ref_policy,
+    )
+
+    encloses_dirty = cert.dirty_interval is not None and cert.dirty_interval.contains(
+        ref_val.dirty_price_per_100
+    )
+    encloses_clean = cert.clean_interval is not None and cert.clean_interval.contains(
+        ref_val.clean_price_per_100
+    )
+    encloses_ai = cert.accrued_interval is not None and cert.accrued_interval.contains(
+        ref_val.accrued_interest.accrued_interest_per_100
+    )
+
+    runs: list[ArscFixedPrecisionRun] = []
+    for fp in fixed_precisions:
+        fp_policy = DecimalPolicy(
+            policy_version=base_policy.policy_version,
+            prec=fp,
+            rounding_mode=base_policy.rounding_mode,
+            emin=base_policy.emin,
+            emax=base_policy.emax,
+            clamp=base_policy.clamp,
+            traps=base_policy.traps,
+        )
+        fp_val = price_bond_from_yield(
+            contract,
+            schedule,
+            ledger,
+            yield_annual,
+            day_count_registry=day_count_registry,
+            policy=fp_policy,
+        )
+        runs.append(
+            ArscFixedPrecisionRun(
+                precision=fp,
+                dirty_price_per_100=fp_val.dirty_price_per_100,
+                clean_price_per_100=fp_val.clean_price_per_100,
+                rounded_dirty_price_per_100=fp_val.rounded_dirty_price_per_100,
+                rounded_clean_price_per_100=fp_val.rounded_clean_price_per_100,
+                matches_reference_rounded_dirty=(
+                    fp_val.rounded_dirty_price_per_100 == ref_val.rounded_dirty_price_per_100
+                ),
+                matches_reference_rounded_clean=(
+                    fp_val.rounded_clean_price_per_100 == ref_val.rounded_clean_price_per_100
+                ),
+            )
+        )
+
+    return ArscReferenceComparison(
+        arsc_certificate=cert,
+        reference_precision=reference_precision,
+        reference_dirty_price_per_100=ref_val.dirty_price_per_100,
+        reference_clean_price_per_100=ref_val.clean_price_per_100,
+        reference_accrued_interest_per_100=ref_val.accrued_interest.accrued_interest_per_100,
+        reference_rounded_dirty_price_per_100=ref_val.rounded_dirty_price_per_100,
+        reference_rounded_clean_price_per_100=ref_val.rounded_clean_price_per_100,
+        encloses_dirty_reference=encloses_dirty,
+        encloses_clean_reference=encloses_clean,
+        encloses_accrued_reference=encloses_ai,
+        zero_under_enclosures=(encloses_dirty and encloses_clean and encloses_ai),
+        fixed_runs=tuple(runs),
     )

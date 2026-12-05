@@ -10,7 +10,13 @@ from indenture.cashflows.models import CashFlowLedger
 from indenture.conventions.day_count import DEFAULT_DAY_COUNT_REGISTRY, DayCountRegistry
 from indenture.domain.canonical import sha256_canonical_json
 from indenture.domain.contract import CanonicalBondContract
-from indenture.domain.enums import InstrumentType, MarketDataType, MarketQuoteUnit, PriceBasis
+from indenture.domain.enums import (
+    ArscStatus,
+    InstrumentType,
+    MarketDataType,
+    MarketQuoteUnit,
+    PriceBasis,
+)
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
 from indenture.marketdata.models import ValidatedMarketSnapshot
 from indenture.numerics.context import (
@@ -121,6 +127,25 @@ def value_bond_from_snapshot(
             if include_arsc
             else None
         )
+        precision_warning: str | None = None
+        if (
+            arsc_cert is not None
+            and arsc_cert.status == ArscStatus.STABLE
+            and (
+                arsc_cert.certified_dirty_price_per_100 != valuation.rounded_dirty_price_per_100
+                or arsc_cert.certified_clean_price_per_100 != valuation.rounded_clean_price_per_100
+                or arsc_cert.certified_accrued_interest_per_100
+                != valuation.rounded_accrued_interest_per_100
+            )
+        ):
+            precision_warning = (
+                f"Base policy precision (prec={policy.prec}) rounded prices "
+                f"(dirty={valuation.rounded_dirty_price_per_100}, "
+                f"clean={valuation.rounded_clean_price_per_100}) differ from ARSC "
+                f"escalated precision (prec={arsc_cert.resolved_precision}) certified prices "
+                f"(dirty={arsc_cert.certified_dirty_price_per_100}, "
+                f"clean={arsc_cert.certified_clean_price_per_100})."
+            )
         return SnapshotBoundValuationResult(
             snapshot_id=snapshot.snapshot_id,
             snapshot_hash=snapshot.snapshot_hash,
@@ -131,6 +156,7 @@ def value_bond_from_snapshot(
             solve_result=None,
             trust_decisions=snapshot.decisions,
             arsc_certificate=arsc_cert,
+            precision_discrepancy_warning=precision_warning,
         )
 
     if include_arsc:

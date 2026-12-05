@@ -4,13 +4,29 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Download, ShieldCheck } from "lucide-react";
 import type { CashFlowTraceDto, PriceValuationResponse } from "@/lib/api-types";
-import { downloadTextFile, formatDecimalForDisplay } from "@/lib/utils";
+import { downloadTextFile, escapeCsvCell, formatDecimalForDisplay } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DigestPill } from "@/components/ui/copy-button";
 import { DataTable, type TableColumn } from "@/components/ui/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TechnicalDisclosure } from "@/components/ui/tooltip";
+
+function DecimalValue({
+  raw,
+  maxFractionDigits = 6,
+  className = "tabular-nums-mono",
+}: {
+  raw: string;
+  maxFractionDigits?: number;
+  className?: string;
+}) {
+  return (
+    <span className={className} data-raw-decimal={raw} title={raw}>
+      {formatDecimalForDisplay(raw, { maxFractionDigits })}
+    </span>
+  );
+}
 
 function MetricTile({
   label,
@@ -88,41 +104,41 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
       key: "fraction",
       header: "Accrual Frac",
       align: "right",
-      render: (r) => formatDecimalForDisplay(r.accrual_fraction, { maxFractionDigits: 6 }),
+      render: (r) => <DecimalValue raw={r.accrual_fraction} maxFractionDigits={6} />,
     },
     {
       key: "coupon",
       header: "Coupon",
       unit: `${valuation.currency}/unit`,
       align: "right",
-      render: (r) => formatDecimalForDisplay(r.coupon_amount, { maxFractionDigits: 4 }),
+      render: (r) => <DecimalValue raw={r.coupon_amount} maxFractionDigits={4} />,
     },
     {
       key: "principal",
       header: "Principal",
       unit: `${valuation.currency}/unit`,
       align: "right",
-      render: (r) => formatDecimalForDisplay(r.principal_amount, { maxFractionDigits: 4 }),
+      render: (r) => <DecimalValue raw={r.principal_amount} maxFractionDigits={4} />,
     },
     {
       key: "total",
       header: "Total CF",
       unit: `${valuation.currency}/unit`,
       align: "right",
-      render: (r) => formatDecimalForDisplay(r.total_amount, { maxFractionDigits: 4 }),
+      render: (r) => <DecimalValue raw={r.total_amount} maxFractionDigits={4} />,
     },
     {
       key: "df",
       header: "Discount Factor",
       align: "right",
-      render: (r) => formatDecimalForDisplay(r.discount_factor, { maxFractionDigits: 8 }),
+      render: (r) => <DecimalValue raw={r.discount_factor} maxFractionDigits={8} />,
     },
     {
       key: "pv",
       header: "PV",
       unit: "per 100",
       align: "right",
-      render: (r) => formatDecimalForDisplay(r.pv_per_100, { maxFractionDigits: 6 }),
+      render: (r) => <DecimalValue raw={r.pv_per_100} maxFractionDigits={6} />,
     },
   ];
 
@@ -151,7 +167,9 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
       "total_amount",
       "discount_factor",
       "pv_per_100",
-    ].join(",");
+    ]
+      .map((cell) => escapeCsvCell(cell))
+      .join(",");
     const rows = valuation.cash_flow_traces.map((cf) =>
       [
         cf.period_index,
@@ -165,7 +183,9 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
         cf.total_amount,
         cf.discount_factor,
         cf.pv_per_100,
-      ].join(",")
+      ]
+        .map((cell) => escapeCsvCell(cell))
+        .join(",")
     );
     downloadTextFile(
       `${result.instrument_id}_cash_flows.csv`,
@@ -220,6 +240,15 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
             <MetricTile label="Settlement Date" unit="ISO" value={valuation.settlement_date} />
           </div>
 
+          {result.warnings && result.warnings.length > 0 && (
+            <div className="rounded-[6px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-3 text-xs text-[var(--status-warning-ink)] space-y-1">
+              <p className="font-semibold">Engine Precision &amp; Validation Advisories</p>
+              {result.warnings.map((w, i) => (
+                <p key={i}>{w}</p>
+              ))}
+            </div>
+          )}
+
           {valuation.solve_result && (
             <div className="rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs flex flex-wrap gap-x-6 gap-y-1.5">
               <span>
@@ -228,13 +257,14 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
               </span>
               <span className="tabular-nums-mono">
                 <strong>Target ({valuation.solve_result.target_price_basis}):</strong>{" "}
-                {valuation.solve_result.target_price}
+                <DecimalValue raw={valuation.solve_result.target_price} maxFractionDigits={6} />
               </span>
               <span className="tabular-nums-mono">
                 <strong>Price Residual:</strong>{" "}
-                {formatDecimalForDisplay(valuation.solve_result.final_price_residual, {
-                  maxFractionDigits: 12,
-                })}
+                <DecimalValue
+                  raw={valuation.solve_result.final_price_residual}
+                  maxFractionDigits={12}
+                />
               </span>
             </div>
           )}
@@ -319,13 +349,12 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
                   </p>
                   <p className="tabular-nums-mono">
                     Contractual DV01 (per unit):{" "}
-                    {formatDecimalForDisplay(risk_metrics.dv01_contractual, {
-                      maxFractionDigits: 6,
-                    })}{" "}
+                    <DecimalValue raw={risk_metrics.dv01_contractual} maxFractionDigits={6} />{" "}
                     {valuation.currency} · FD Mod Dur:{" "}
-                    {formatDecimalForDisplay(risk_metrics.fd_modified_duration_years, {
-                      maxFractionDigits: 6,
-                    })}
+                    <DecimalValue
+                      raw={risk_metrics.fd_modified_duration_years}
+                      maxFractionDigits={6}
+                    />
                   </p>
                 </div>
               </>
@@ -361,19 +390,33 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
                 <dt className="text-[var(--text-secondary)]">Accrual Day-Count Fraction</dt>
                 <dd className="tabular-nums-mono">
                   {exp.accrual_fraction_numerator}/{exp.accrual_fraction_denominator} (
-                  {formatDecimalForDisplay(exp.accrual_fraction, { maxFractionDigits: 6 })})
+                  <DecimalValue raw={exp.accrual_fraction} maxFractionDigits={6} />)
                 </dd>
               </div>
               <div className="flex items-center justify-between px-3.5 py-2.5">
                 <dt className="text-[var(--text-secondary)]">Rounded Dirty / Clean (per 100)</dt>
                 <dd className="tabular-nums-mono font-semibold">
-                  {valuation.rounded_dirty_price_per_100} / {valuation.rounded_clean_price_per_100}
+                  <DecimalValue
+                    raw={valuation.rounded_dirty_price_per_100}
+                    maxFractionDigits={6}
+                    className="tabular-nums-mono font-semibold"
+                  />{" "}
+                  /{" "}
+                  <DecimalValue
+                    raw={valuation.rounded_clean_price_per_100}
+                    maxFractionDigits={6}
+                    className="tabular-nums-mono font-semibold"
+                  />
                 </dd>
               </div>
               <div className="flex items-center justify-between px-3.5 py-2.5">
                 <dt className="text-[var(--text-secondary)]">Contractual Dirty Consideration</dt>
                 <dd className="tabular-nums-mono font-semibold">
-                  {formatDecimalForDisplay(valuation.dirty_consideration, { maxFractionDigits: 6 })}{" "}
+                  <DecimalValue
+                    raw={valuation.dirty_consideration}
+                    maxFractionDigits={6}
+                    className="tabular-nums-mono font-semibold"
+                  />{" "}
                   {valuation.currency}
                 </dd>
               </div>
@@ -414,6 +457,14 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
                 {contract_interpretation.calendar_id} ({contract_interpretation.business_day_convention})
               </dd>
             </div>
+            {contract_interpretation.discount_date_basis && (
+              <div>
+                <dt className="text-[var(--text-muted)]">Discount Date Basis</dt>
+                <dd className="mt-0.5 font-mono font-semibold">
+                  {contract_interpretation.discount_date_basis}
+                </dd>
+              </div>
+            )}
           </dl>
         </CardContent>
       </Card>
@@ -477,13 +528,15 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
                 {arsc_certificate.dirty_interval && (
                   <div className="rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[11px] space-y-1">
                     <p>
-                      Dirty Interval: [{formatDecimalForDisplay(arsc_certificate.dirty_interval.lower, { maxFractionDigits: 8 })},{" "}
-                      {formatDecimalForDisplay(arsc_certificate.dirty_interval.upper, { maxFractionDigits: 8 })}]
+                      Dirty Interval: [
+                      <DecimalValue raw={arsc_certificate.dirty_interval.lower} maxFractionDigits={8} />,{" "}
+                      <DecimalValue raw={arsc_certificate.dirty_interval.upper} maxFractionDigits={8} />]
                     </p>
                     {arsc_certificate.clean_interval && (
                       <p>
-                        Clean Interval: [{formatDecimalForDisplay(arsc_certificate.clean_interval.lower, { maxFractionDigits: 8 })},{" "}
-                        {formatDecimalForDisplay(arsc_certificate.clean_interval.upper, { maxFractionDigits: 8 })}]
+                        Clean Interval: [
+                        <DecimalValue raw={arsc_certificate.clean_interval.lower} maxFractionDigits={8} />,{" "}
+                        <DecimalValue raw={arsc_certificate.clean_interval.upper} maxFractionDigits={8} />]
                       </p>
                     )}
                   </div>

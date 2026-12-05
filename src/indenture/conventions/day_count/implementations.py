@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import calendar
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
+from functools import lru_cache
 
 from indenture.conventions.day_count.base import (
     DEFAULT_DAY_COUNT_PRECISION,
@@ -39,6 +41,24 @@ def _is_valid_icma_step(d0: date, d1: date, step_months: int) -> bool:
     d0_eom = d0.day == calendar.monthrange(d0.year, d0.month)[1]
     d1_eom = d1.day == calendar.monthrange(d1.year, d1.month)[1]
     return (d0_eom and d1.day > d0.day) or (d1_eom and d0.day > d1.day)
+
+
+@lru_cache(maxsize=64)
+def _validate_icma_reference_grid(grid: tuple[date, ...], freq: int) -> str | None:
+    if len(grid) < 2 or any(grid[i] >= grid[i + 1] for i in range(len(grid) - 1)):
+        return "ordering"
+    step_months = 12 // freq
+    if any(
+        not _is_valid_icma_step(grid[idx], grid[idx + 1], step_months)
+        for idx in range(len(grid) - 1)
+    ):
+        return "spacing"
+    all_eom = all(d.day == calendar.monthrange(d.year, d.month)[1] for d in grid)
+    if not all_eom:
+        roll_day = max(d.day for d in grid)
+        if any(d.day != min(roll_day, calendar.monthrange(d.year, d.month)[1]) for d in grid):
+            return "spacing"
+    return None
 
 
 def _thirty_360_numerator(y1: int, m1: int, d1: int, y2: int, m2: int, d2: int) -> int:
@@ -342,7 +362,8 @@ class ActualActualICMA:
                     )
                 ]
             )
-        if len(grid) < 2 or any(grid[i] >= grid[i + 1] for i in range(len(grid) - 1)):
+        grid_status = _validate_icma_reference_grid(grid, freq)
+        if grid_status == "ordering":
             raise IndentureError(
                 [
                     ErrorDetail(
@@ -372,11 +393,8 @@ class ActualActualICMA:
                     )
                 ]
             )
-        step_months = 12 // freq
-        if any(
-            not _is_valid_icma_step(grid[idx], grid[idx + 1], step_months)
-            for idx in range(len(grid) - 1)
-        ):
+        if grid_status == "spacing":
+            step_months = 12 // freq
             raise IndentureError(
                 [
                     ErrorDetail(
@@ -398,7 +416,9 @@ class ActualActualICMA:
 
         slices: list[DayCountSlice] = []
         total = Fraction(0, 1)
-        for idx in range(len(grid) - 1):
+        idx_start = max(0, bisect_right(grid, start) - 1)
+        idx_end = min(len(grid) - 1, bisect_left(grid, end))
+        for idx in range(idx_start, idx_end):
             ref_start = grid[idx]
             ref_end = grid[idx + 1]
             sub_start = max(start, ref_start)

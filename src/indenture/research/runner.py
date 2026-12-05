@@ -46,16 +46,39 @@ def _verdict_dict(v: HypothesisVerdict) -> dict[str, object]:
     }
 
 
-def _evaluate_h5_verification(ablation: AblationStudyResult) -> HypothesisVerdict:
-    non_leap_act365_blind = any(
-        r.ablation_id == "ABL-01-CONVENTION-CONTEXT" and r.impact_delta > Decimal("0")
-        for r in ablation.records
+def _evaluate_h5_verification(
+    ablation: AblationStudyResult,
+    arsc: ArscStudyResult,
+    c2d: C2DStudyResult,
+) -> HypothesisVerdict:
+    from datetime import date
+
+    from indenture.conventions import DEFAULT_DAY_COUNT_REGISTRY
+    from indenture.domain.enums import DayCountConvention
+    from indenture.research.corpus import build_development_scenarios
+
+    # Live multi-suite verification probes (differential oracle + day-count + INV-12 + ablation)
+    oracle_ok = any(
+        r.independent_oracle_dirty_diff is not None
+        and r.independent_oracle_dirty_diff <= Decimal("1e-44")
+        for r in c2d.records
     )
-    stub_blind = any(
-        r.ablation_id == "ABL-02-STUB-HANDLING" and r.impact_delta > Decimal("0")
-        for r in ablation.records
+    isda_cross = DEFAULT_DAY_COUNT_REGISTRY.get(DayCountConvention.ACT_ACT_ISDA).fraction(
+        date(2024, 12, 20), date(2025, 1, 10)
     )
-    ok = non_leap_act365_blind and stub_blind
+    act365_cross = DEFAULT_DAY_COUNT_REGISTRY.get(DayCountConvention.ACT_365F).fraction(
+        date(2024, 12, 20), date(2025, 1, 10)
+    )
+    leap_detected = isda_cross.fraction != act365_cross.fraction
+
+    mid_resolved_ok = arsc.boundary_unresolved_detected >= 1 and arsc.zero_under_enclosures
+    ablation_map = {r.ablation_id: r.impact_delta for r in ablation.records}
+    all_ablations_nonzero = len(ablation_map) == 5 and all(
+        delta > Decimal("0") for delta in ablation_map.values()
+    )
+    dev_count = len(build_development_scenarios())
+
+    ok = oracle_ok and leap_detected and mid_resolved_ok and all_ablations_nonzero
     return HypothesisVerdict(
         hypothesis_id="H5",
         statement=(
@@ -66,8 +89,9 @@ def _evaluate_h5_verification(ablation: AblationStudyResult) -> HypothesisVerdic
         falsified=not ok,
         status="SUPPORTED" if ok else "FALSIFIED",
         evidence_summary=(
-            "ABL-01 & ABL-02 demonstrate concrete leap-year and short-stub mispricing deltas "
-            "alongside ABL-05 replay version gating."
+            f"oracle_ok={oracle_ok}, leap_isda_vs_365f_detected={leap_detected}, "
+            f"arsc_zero_under_enclosures={arsc.zero_under_enclosures}, "
+            f"ablations_detected={len(ablation_map)}/5 (dev_scenarios={dev_count})."
         ),
         caveat_or_null_finding=(
             "Naive non-leap single-year ACT/ACT ISDA checks allow ACT/365F substitution (181/365) "
@@ -113,7 +137,7 @@ def run_all_research_experiments(
     arsc_res = run_arsc_study(reference_precision=600)
     demand_res = run_demand_recovery_study(policy=policy)
     ablation_res = run_ablation_study(policy=policy)
-    h5_verdict = _evaluate_h5_verification(ablation_res)
+    h5_verdict = _evaluate_h5_verification(ablation_res, arsc_res, c2d_res)
 
     return ResearchSuiteResult(
         generator_version=RESEARCH_GENERATOR_VERSION,
@@ -160,9 +184,12 @@ def suite_to_canonical_dict(suite: ResearchSuiteResult) -> dict[str, object]:
             "records": [
                 {
                     "arsc_clean_width": _d(r.arsc_clean_width),
+                    "arsc_runtime_ns": r.arsc_runtime_ns,
                     "arsc_status": r.arsc_status,
                     "case_id": r.case_id,
                     "encloses_600_digit_reference": r.encloses_600_digit_reference,
+                    "fixed256_runtime_ns": r.fixed256_runtime_ns,
+                    "fixed50_runtime_ns": r.fixed50_runtime_ns,
                     "prec100_rounded_matches_ref": r.prec100_rounded_matches_ref,
                     "prec28_rounded_matches_ref": r.prec28_rounded_matches_ref,
                     "prec50_rounded_matches_ref": r.prec50_rounded_matches_ref,

@@ -279,3 +279,53 @@ def test_adversarial_extreme_financial_regimes(
     )
     assert canonical_decimal_str(Decimal("-0.0000")) == "0"
     assert canonical_output_decimal_str(Decimal("-0.0000")) == "0"
+
+    # 4. Security & DoS bounds: JSON depth > 64, >200Y tenor, Year 10000, tick exponent gap
+    from indenture.domain import canonical_json_encode
+    from indenture.json_boundary import (
+        decode_strict_json_object_bytes,
+        normalize_json_decimals_for_wire,
+    )
+
+    nested_bytes = (b'{"a":' * 80) + b"1" + (b"}" * 80)
+    with pytest.raises(IndentureError) as exc_depth:
+        normalize_json_decimals_for_wire(
+            decode_strict_json_object_bytes(nested_bytes, max_bytes=1024 * 1024, field_path="body")
+        )
+    assert exc_depth.value.details[0].code in {
+        ErrorCode.INPUT_FILE_ERROR,
+        ErrorCode.INVALID_INPUT_TYPE,
+    }
+
+    deep_py: dict[str, Any] = {"leaf": "1"}
+    for _ in range(70):
+        deep_py = {"k": deep_py}
+    with pytest.raises(ValueError, match="depth limit"):
+        canonical_json_encode(deep_py)
+
+    too_long = deepcopy(valid_bullet_termsheet_dict)
+    too_long["issue_date"] = "2025-01-15"
+    too_long["accrual_start_date"] = "2025-01-15"
+    too_long["maturity_date"] = "2300-01-15"  # > 73,050 days / ~200Y DoS bound
+    with pytest.raises(IndentureError) as exc_long:
+        compile_term_sheet(too_long)
+    assert exc_long.value.details[0].code == ErrorCode.INVALID_DATE_ORDER
+
+    y9999_bond = deepcopy(valid_bullet_termsheet_dict)
+    y9999_bond["issue_date"] = "9999-06-15"
+    y9999_bond["accrual_start_date"] = "9999-06-15"
+    y9999_bond["first_coupon_date"] = None
+    y9999_bond["last_coupon_date"] = None
+    y9999_bond["maturity_date"] = "9999-12-31"
+    y9999_bond["settlement"]["settlement_date"] = "9999-06-15"
+    y9999_bond["schedule"]["generation_direction"] = "FORWARD"
+    y9999_bond["schedule"]["stub_rule"] = "SHORT_FINAL"
+    y9999_bond["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    c_9999 = compile_term_sheet(y9999_bond).contract
+    with pytest.raises(IndentureError) as exc_y10k:
+        compile_schedule(c_9999, cal)
+    assert exc_y10k.value.details[0].code == ErrorCode.INVALID_SCHEDULE_STUB
+
+    with pytest.raises(IndentureError) as exc_gap:
+        round_to_tick(Decimal("1E20000"), Decimal("0.0001"), c_long.quote.rounding_mode)
+    assert exc_gap.value.details[0].code == ErrorCode.INVALID_INPUT_TYPE

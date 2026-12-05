@@ -137,11 +137,79 @@ def test_schedule_has_no_missing_or_duplicate_periods(
                 sched.periods
             )
 
+    # EOM / Feb-29 & LONG_INITIAL / LONG_FINAL stubs preserve contiguous partition INV-02
+    for stub_cfg in (
+        ("NONE", "BACKWARD", "2024-02-29", "2026-02-28", None, None, "EOM", True, 2),
+        (
+            "LONG_INITIAL",
+            "BACKWARD",
+            "2024-06-01",
+            "2026-07-15",
+            "2025-01-15",
+            None,
+            "DAY_15",
+            False,
+            2,
+        ),
+        (
+            "LONG_FINAL",
+            "FORWARD",
+            "2024-01-15",
+            "2026-09-01",
+            None,
+            "2026-01-15",
+            "DAY_15",
+            False,
+            2,
+        ),
+    ):
+        raw_s = deepcopy(valid_bullet_termsheet_dict)
+        raw_s["schedule"]["stub_rule"] = stub_cfg[0]
+        raw_s["schedule"]["generation_direction"] = stub_cfg[1]
+        raw_s["issue_date"] = stub_cfg[2]
+        raw_s["accrual_start_date"] = stub_cfg[2]
+        raw_s["maturity_date"] = stub_cfg[3]
+        raw_s["first_coupon_date"] = stub_cfg[4]
+        raw_s["last_coupon_date"] = stub_cfg[5]
+        raw_s["schedule"]["roll_convention"] = stub_cfg[6]
+        raw_s["schedule"]["end_of_month"] = stub_cfg[7]
+        raw_s["coupon_frequency_per_year"] = stub_cfg[8]
+        raw_s["settlement"]["settlement_date"] = stub_cfg[2]
+        c_s = compile_term_sheet(raw_s).contract
+        cal_s = DEFAULT_CALENDAR_REGISTRY.get(
+            c_s.schedule.calendar_id, c_s.schedule.calendar_version
+        )
+        sched_s = compile_schedule(c_s, cal_s)
+        assert sched_s.periods[0].accrual_start == c_s.accrual_start_date
+        assert sched_s.periods[-1].accrual_end == c_s.maturity_date
+        for prev, nxt in itertools.pairwise(sched_s.periods):
+            assert prev.accrual_end == nxt.accrual_start
+        assert len({(p.accrual_start, p.accrual_end) for p in sched_s.periods}) == len(
+            sched_s.periods
+        )
+
     # Zero-coupon bond declares zero coupon periods cleanly
     zcb = compile_term_sheet(valid_zero_coupon_termsheet_dict).contract
     zcb_cal = DEFAULT_CALENDAR_REGISTRY.get(zcb.schedule.calendar_id, zcb.schedule.calendar_version)
     zcb_sched = compile_schedule(zcb, zcb_cal, zcb_cal)
     assert len(zcb_sched.periods) == 0
+
+    # Single-period FORWARD with first_coupon_date == maturity_date matches BACKWARD identically
+    single_fwd = deepcopy(valid_bullet_termsheet_dict)
+    single_fwd["accrual_start_date"] = "2025-01-15"
+    single_fwd["issue_date"] = "2025-01-15"
+    single_fwd["first_coupon_date"] = "2025-07-15"
+    single_fwd["last_coupon_date"] = None
+    single_fwd["maturity_date"] = "2025-07-15"
+    single_fwd["settlement"]["settlement_date"] = "2025-01-15"
+    single_fwd["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    single_fwd["schedule"]["generation_direction"] = GenerationDirection.FORWARD.value
+    single_bwd = deepcopy(single_fwd)
+    single_bwd["schedule"]["generation_direction"] = GenerationDirection.BACKWARD.value
+    cal_w = DEFAULT_CALENDAR_REGISTRY.get("WEEKEND_ONLY", "2026.1")
+    s_fwd = compile_schedule(compile_term_sheet(single_fwd).contract, cal_w)
+    s_bwd = compile_schedule(compile_term_sheet(single_bwd).contract, cal_w)
+    assert s_fwd.periods == s_bwd.periods and len(s_fwd.periods) == 1
 
 
 @pytest.mark.invariant
@@ -153,7 +221,9 @@ def test_bullet_principal_redeemed_once(
     for stub_cfg in (
         ("NONE", "2025-01-15", "2030-01-15", None, None),
         ("SHORT_INITIAL", "2025-04-15", "2030-01-15", "2025-07-15", None),
+        ("LONG_INITIAL", "2024-11-15", "2030-01-15", "2025-07-15", None),
         ("SHORT_FINAL", "2025-01-15", "2029-10-15", None, "2029-07-15"),
+        ("LONG_FINAL", "2025-01-15", "2030-03-15", None, "2029-07-15"),
     ):
         raw = deepcopy(valid_bullet_termsheet_dict)
         raw["face_value_per_unit"] = "1000.00"
@@ -163,7 +233,7 @@ def test_bullet_principal_redeemed_once(
         raw["schedule"]["stub_rule"] = stub_cfg[0]
         raw["first_coupon_date"] = stub_cfg[3]
         raw["last_coupon_date"] = stub_cfg[4]
-        if stub_cfg[0] == StubRule.SHORT_FINAL.value:
+        if stub_cfg[0] in {StubRule.SHORT_FINAL.value, StubRule.LONG_FINAL.value}:
             raw["schedule"]["generation_direction"] = GenerationDirection.FORWARD.value
         contract = compile_term_sheet(raw).contract
         cal = DEFAULT_CALENDAR_REGISTRY.get(
@@ -181,6 +251,21 @@ def test_bullet_principal_redeemed_once(
         assert final_ev.principal_amount == Decimal("1000.00")
         assert ledger.total_principal_per_100 == Decimal("100")
         assert ledger.total_principal_amount == Decimal("1000.00")
+
+    # ACT_ACT_ICMA & explicit discount_date_basis modes preserve INV-04 reconciliation
+    icma_raw = deepcopy(valid_bullet_termsheet_dict)
+    icma_raw["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    icma_raw["accrual_day_count"] = DayCountConvention.ACT_ACT_ICMA.value
+    icma_raw["yield_convention"]["time_basis"] = DayCountConvention.ACT_ACT_ICMA.value
+    c_icma = compile_term_sheet(icma_raw).contract
+    cal_w = DEFAULT_CALENDAR_REGISTRY.get("WEEKEND_ONLY", "2026.1")
+    sched_icma = compile_schedule(c_icma, cal_w)
+    ledger_icma = generate_cash_flows(c_icma, sched_icma)
+    res_icma = price_bond_from_yield(c_icma, sched_icma, ledger_icma, "0.0625")
+    ctx_icma = build_decimal_context(res_icma.decimal_policy)
+    assert res_icma.clean_price_per_100 == ctx_icma.subtract(
+        res_icma.dirty_price_per_100, res_icma.accrued_interest.accrued_interest_per_100
+    )
 
     zcb = compile_term_sheet(valid_zero_coupon_termsheet_dict).contract
     zcb_cal = DEFAULT_CALENDAR_REGISTRY.get(zcb.schedule.calendar_id, zcb.schedule.calendar_version)
@@ -217,6 +302,21 @@ def test_clean_dirty_reconciliation(
             )
         ) <= Decimal("1e-48")
         assert res.accrued_interest.accrued_interest_per_100 > Decimal("0")
+
+    # ACT_ACT_ICMA & explicit discount_date_basis modes preserve INV-04 reconciliation
+    icma_raw = deepcopy(valid_bullet_termsheet_dict)
+    icma_raw["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    icma_raw["accrual_day_count"] = DayCountConvention.ACT_ACT_ICMA.value
+    icma_raw["yield_convention"]["time_basis"] = DayCountConvention.ACT_ACT_ICMA.value
+    c_icma = compile_term_sheet(icma_raw).contract
+    cal_w = DEFAULT_CALENDAR_REGISTRY.get("WEEKEND_ONLY", "2026.1")
+    sched_icma = compile_schedule(c_icma, cal_w)
+    ledger_icma = generate_cash_flows(c_icma, sched_icma)
+    res_icma = price_bond_from_yield(c_icma, sched_icma, ledger_icma, "0.0625")
+    ctx_icma = build_decimal_context(res_icma.decimal_policy)
+    assert res_icma.clean_price_per_100 == ctx_icma.subtract(
+        res_icma.dirty_price_per_100, res_icma.accrued_interest.accrued_interest_per_100
+    )
 
     zcb = compile_term_sheet(valid_zero_coupon_termsheet_dict).contract
     zcb_cal = DEFAULT_CALENDAR_REGISTRY.get(zcb.schedule.calendar_id, zcb.schedule.calendar_version)
@@ -289,6 +389,7 @@ def test_schedule_date_adjustments(valid_bullet_termsheet_dict: dict[str, Any]) 
     ):
         adj_raw = deepcopy(base)
         adj_raw["schedule"]["business_day_convention"] = bdc
+        adj_raw["yield_convention"]["discount_date_basis"] = "ADJUSTED_PAYMENT_DATE"
         adj_contract = compile_term_sheet(adj_raw).contract
         adj_sched = compile_schedule(adj_contract, cal)
         assert [(p.accrual_start, p.accrual_end) for p in adj_sched.periods] == expected_boundaries
@@ -297,6 +398,17 @@ def test_schedule_date_adjustments(valid_bullet_termsheet_dict: dict[str, Any]) 
             if p.payment_date != p.accrual_end:
                 saw_shifted_payment = True
     assert saw_shifted_payment
+
+    unadj_disc_raw = deepcopy(base)
+    unadj_disc_raw["schedule"]["business_day_convention"] = BusinessDayConvention.FOLLOWING.value
+    unadj_disc_raw["yield_convention"]["discount_date_basis"] = "UNADJUSTED_ACCRUAL_DATE"
+    ud_contract = compile_term_sheet(unadj_disc_raw).contract
+    ud_sched = compile_schedule(ud_contract, cal)
+    assert [(p.accrual_start, p.accrual_end) for p in ud_sched.periods] == expected_boundaries
+    ud_val = price_bond_from_yield(
+        ud_contract, ud_sched, generate_cash_flows(ud_contract, ud_sched), "0.06"
+    )
+    assert all(tr.discount_target_date == tr.accrual_end for tr in ud_val.cash_flow_traces)
 
 
 @pytest.mark.invariant

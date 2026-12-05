@@ -218,6 +218,14 @@ def reject_float_value(
                 ]
             )
         return value
+    if policy is not None:
+        max_digits = max(64, policy.prec)
+        return parse_strict_decimal(
+            value,
+            field_path,
+            max_digits=max_digits,
+            max_str_len=max(128, max_digits + 16),
+        )
     return parse_strict_decimal(value, field_path)
 
 
@@ -323,6 +331,17 @@ def round_to_tick(
         else:
             units = -1 if rounding_mode in {RoundingMode.ROUND_FLOOR, RoundingMode.ROUND_UP} else 0
     else:
+        if abs(val_dec.adjusted() - tick_dec.adjusted()) > 10_000:
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path="quote.value",
+                        message=("Value-to-tick magnitude ratio exceeds 10^10000 rounding bound."),
+                        remediation="Supply values within bounded quote-rounding range.",
+                    )
+                ]
+            )
         quotient = Fraction(val_dec) / Fraction(tick_dec)
         units = _round_fraction_to_int(quotient, rounding_mode)
 

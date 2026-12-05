@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Mapping
 from typing import Any
 
@@ -13,6 +14,8 @@ from indenture.batch import (
     run_batch_valuations,
 )
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
+
+_API_BATCH_SEMAPHORE = threading.BoundedSemaphore(2)
 
 
 class HttpBatchLimitExceededError(Exception):
@@ -83,13 +86,14 @@ def run_http_batch(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
             "items": raw_items,
         }
     )
-    result = run_batch_valuations(
-        items,
-        batch_id=batch_id,
-        execution_mode=mode,
-        workers=workers,
-        parallel_threshold=parallel_threshold,
-    )
+    with _API_BATCH_SEMAPHORE:
+        result = run_batch_valuations(
+            items,
+            batch_id=batch_id,
+            execution_mode=mode,
+            workers=workers,
+            parallel_threshold=parallel_threshold,
+        )
     out = dict(result.to_canonical_dict())
     out["http_sync_max_items"] = MAX_HTTP_BATCH_ITEMS
     return out

@@ -585,3 +585,51 @@ def test_strict_json_boundary_size_limits_and_cors() -> None:
         },
     )
     assert "access-control-allow-origin" not in blocked_cors.headers
+
+    # CORS middleware wraps error responses too (400 & 413 carry Access-Control-Allow-Origin)
+    err_400_cors = _CLIENT.post(
+        "/api/v1/termsheets/validate",
+        content=b'{"termsheet": {"coupon_rate": NaN}}',
+        headers={"Content-Type": "application/json", "Origin": "http://localhost:3000"},
+    )
+    assert err_400_cors.status_code == 400
+    assert err_400_cors.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+    err_413_cors = _CLIENT.post(
+        "/api/v1/termsheets/validate",
+        content=oversized_bytes,
+        headers={"Content-Type": "application/json", "Origin": "http://localhost:3000"},
+    )
+    assert err_413_cors.status_code == 413
+    assert err_413_cors.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+    # Deep JSON nesting returns HTTP 400 INPUT_ERROR (never 500 RecursionError)
+    deep_json_bytes = (b'{"termsheet":' + b'{"a":' * 80) + b"1" + (b"}" * 80) + b"}"
+    deep_resp = _CLIENT.post(
+        "/api/v1/termsheets/validate",
+        content=deep_json_bytes,
+        headers={"Content-Type": "application/json"},
+    )
+    assert deep_resp.status_code == 400
+    assert deep_resp.json()["error_category"] == "INPUT_ERROR"
+
+    # /api/v1/receipts/verify rejects stripped payload keys & forged integrity_notice
+    from indenture.receipts import ReceiptAlgorithmVersions
+
+    minimal_receipt = {
+        "receipt_schema_version": "1.0",
+        "engine_version": __version__,
+        "calculation_hash": "sha256:" + ("0" * 64),
+        "non_deterministic_metadata_hash": "sha256:" + ("0" * 64),
+        "algorithm_versions": ReceiptAlgorithmVersions().to_canonical_dict(),
+        "non_deterministic_metadata": {},
+        "integrity_notice": "TAMPERED_NOTICE",
+        "calculation_payload": {"canonical_contract": {}},
+    }
+    stripped_verify = _CLIENT.post("/api/v1/receipts/verify", json={"receipt": minimal_receipt})
+    assert stripped_verify.status_code == 200
+    sv_data = stripped_verify.json()
+    assert sv_data["outcome"] == "MISMATCH"
+    assert any(
+        "envelope" in m or "payload" in m or "integrity_notice" in m for m in sv_data["mismatches"]
+    )

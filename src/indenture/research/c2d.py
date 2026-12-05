@@ -128,6 +128,11 @@ def run_c2d_study(
             if oracle_dirty is not None
             else None
         )
+        if oracle_diff is not None and oracle_diff > Decimal("1e-44"):
+            raise AssertionError(
+                f"C2D scenario {spec.scenario_id} baseline deviated from independent oracle: "
+                f"diff={oracle_diff}"
+            )
 
         # Shared order book with explicit synthetic orderbook provenance applied to both base & pert
         supply_lots = max(6, spec.order_count * 4)
@@ -264,6 +269,38 @@ def run_c2d_study(
                 )
                 continue
 
+            if p_contract == base_contract:
+                records.append(
+                    C2DScenarioRecord(
+                        scenario_id=spec.scenario_id,
+                        split=spec.split,
+                        structure_regime=spec.structure_regime,
+                        perturbation_id=pert.perturbation_id,
+                        factor_count=pert.factor_count,
+                        perturbed_terms=pert.perturbed_terms,
+                        status="NO_OP",
+                        independent_oracle_dirty_diff=oracle_diff,
+                        cash_flow_date_mismatches=0,
+                        accrued_interest_abs_error=Decimal("0"),
+                        dirty_price_abs_error=Decimal("0"),
+                        clean_price_abs_error=Decimal("0"),
+                        dirty_price_error_bps=Decimal("0"),
+                        implied_yield_error_bps=Decimal("0"),
+                        mean_reservation_price_displacement=Decimal("0"),
+                        max_reservation_price_displacement=Decimal("0"),
+                        demand_curve_niad=Decimal("0"),
+                        elasticity_abs_delta=Decimal("0"),
+                        clearing_price_delta=Decimal("0"),
+                        clearing_yield_delta_bps=Decimal("0"),
+                        step_absorbed_null_demand_shift=False,
+                        error_note=(
+                            "Structural identity perturbation (compiled convention_fingerprint "
+                            "unchanged); excluded from EVALUATED."
+                        ),
+                    )
+                )
+                continue
+
             p_rem_dates = tuple(ev.payment_date for ev in p_ledger.remaining_events)
             cf_mismatch = _count_cf_date_mismatches(base_rem_dates, p_rem_dates)
             ai_err = ctx.abs(
@@ -316,10 +353,10 @@ def run_c2d_study(
             )
             max_disp = max(displacements) if displacements else Decimal("0")
 
-            # Exact Fraction NIAD across fixed price grid [grid_low, grid_high]
-            grid_span = Fraction(ctx.subtract(grid_high, grid_low))
-            niad_sum = Fraction(0)
+            # Exact Fraction NIAD across sampled discrete price grid span
             step_frac = Fraction(step)
+            grid_span = Fraction(len(price_grid)) * step_frac
+            niad_sum = Fraction(0)
             for idx, p_g in enumerate(price_grid):
                 p_q = Fraction(query_cumulative_demand(p_curve, p_g, policy=policy))
                 niad_sum += abs(base_q_on_grid[idx] - p_q) * step_frac
@@ -394,6 +431,7 @@ def run_c2d_study(
             )
 
     evaluated = [r for r in records if r.status == "EVALUATED"]
+    noop_runs = sum(1 for r in records if r.status == "NO_OP")
     reg_errs = [r.dirty_price_abs_error for r in evaluated if r.structure_regime == "regular"]
     irr_errs = [r.dirty_price_abs_error for r in evaluated if r.structure_regime == "irregular"]
     sf_niads = [r.demand_curve_niad for r in evaluated if r.factor_count == 1]
@@ -440,21 +478,23 @@ def run_c2d_study(
             f"max_dirty_price_error_bps={summary.max_dirty_price_error_bps:.2f}"
         ),
         caveat_or_null_finding=(
-            f"{summary.rejected_perturbation_runs} structurally inconsistent perturbations "
-            "(e.g. stub_rule=NONE on indivisible dates) were rejected before valuation rather than "
-            "silently repriced."
+            f"{summary.rejected_perturbation_runs} structurally inconsistent perturbations and "
+            f"{noop_runs} identity NO_OP perturbations were excluded from evaluated error medians."
         ),
     )
 
-    nonzero_niad_or_clear = any(
-        r.demand_curve_niad > Decimal("0")
-        or (r.clearing_price_delta is not None and r.clearing_price_delta > Decimal("0"))
-        for r in evaluated
-    )
-    noop_settle_nulls = sum(
+    shifted_runs = sum(
         1
         for r in evaluated
-        if r.step_absorbed_null_demand_shift and r.perturbation_id == "settle_direct_t0"
+        if r.demand_curve_niad > Decimal("0")
+        or r.max_reservation_price_displacement > Decimal("0")
+        or (r.clearing_price_delta is not None and r.clearing_price_delta > Decimal("0"))
+    )
+    h2_supported = (
+        bool(evaluated)
+        and shifted_runs * 2 >= len(evaluated)
+        and summary.factorial_median_niad > Decimal("0")
+        and summary.held_out_median_niad > Decimal("0")
     )
     h2_verdict = HypothesisVerdict(
         hypothesis_id="H2",
@@ -462,8 +502,8 @@ def run_c2d_study(
             "Contractual convention misinterpretation measurably shifts reservation prices, "
             "cumulative demand NIAD, and auction clearing outcomes."
         ),
-        falsified=not nonzero_niad_or_clear,
-        status="SUPPORTED" if nonzero_niad_or_clear else "FALSIFIED",
+        falsified=not h2_supported,
+        status="SUPPORTED" if h2_supported else "FALSIFIED",
         evidence_summary=(
             f"single_factor_median_niad={summary.single_factor_median_niad:.6f}, "
             f"factorial_median_niad={summary.factorial_median_niad:.6f}, "
@@ -471,10 +511,8 @@ def run_c2d_study(
             f"max_clearing_price_delta={summary.max_clearing_price_delta:.4f}"
         ),
         caveat_or_null_finding=(
-            f"{summary.null_step_absorbed_runs}/{summary.evaluated_runs} evaluated runs showed "
-            f"NIAD=0 ({noop_settle_nulls} settle_direct_t0 no-ops on T+0 scenarios and "
-            f"{summary.null_step_absorbed_runs - noop_settle_nulls} absorbed by discrete "
-            "grid step resolution)."
+            f"{summary.null_step_absorbed_runs}/{summary.evaluated_runs} active evaluated runs "
+            f"showed step-absorbed NIAD=0; {noop_runs} identity NO_OP runs were excluded."
         ),
     )
 

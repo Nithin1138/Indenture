@@ -24,7 +24,13 @@ def safe_value_preview(value: object, max_len: int = 120) -> str:
     return rendered
 
 
-def _validate_decimal_bounds(dec: Decimal, field_path: str, preview: str) -> Decimal:
+def _validate_decimal_bounds(
+    dec: Decimal,
+    field_path: str,
+    preview: str,
+    *,
+    max_digits: int = _MAX_SIGNIFICANT_DIGITS,
+) -> Decimal:
     if not dec.is_finite():
         raise IndentureError(
             [
@@ -39,14 +45,14 @@ def _validate_decimal_bounds(dec: Decimal, field_path: str, preview: str) -> Dec
         )
 
     tup = dec.as_tuple()
-    if len(tup.digits) > _MAX_SIGNIFICANT_DIGITS or abs(dec.adjusted()) > _MAX_ABS_ADJUSTED_EXP:
+    if len(tup.digits) > max_digits or abs(dec.adjusted()) > _MAX_ABS_ADJUSTED_EXP:
         raise IndentureError(
             [
                 ErrorDetail(
                     code=ErrorCode.INVALID_INPUT_TYPE,
                     field_path=field_path,
                     message=(
-                        f"Decimal exceeds bounded range (max {_MAX_SIGNIFICANT_DIGITS} digits, "
+                        f"Decimal exceeds bounded range (max {max_digits} digits, "
                         f"|exponent| <= {_MAX_ABS_ADJUSTED_EXP})."
                     ),
                     remediation="Provide a financial decimal within supported precision bounds.",
@@ -57,7 +63,13 @@ def _validate_decimal_bounds(dec: Decimal, field_path: str, preview: str) -> Dec
     return dec
 
 
-def parse_strict_decimal(value: object, field_path: str) -> Decimal:
+def parse_strict_decimal(
+    value: object,
+    field_path: str,
+    *,
+    max_digits: int = _MAX_SIGNIFICANT_DIGITS,
+    max_str_len: int | None = None,
+) -> Decimal:
     """Construct a bounded finite Decimal from strict ASCII ``str`` or ``int``."""
     if isinstance(value, bool):
         raise IndentureError(
@@ -85,7 +97,9 @@ def parse_strict_decimal(value: object, field_path: str) -> Decimal:
         )
 
     if isinstance(value, Decimal):
-        return _validate_decimal_bounds(value, field_path, safe_value_preview(value))
+        return _validate_decimal_bounds(
+            value, field_path, safe_value_preview(value), max_digits=max_digits
+        )
 
     if isinstance(value, int):
         try:
@@ -102,7 +116,9 @@ def parse_strict_decimal(value: object, field_path: str) -> Decimal:
                     )
                 ]
             ) from exc
-        return _validate_decimal_bounds(dec, field_path, safe_value_preview(value))
+        return _validate_decimal_bounds(
+            dec, field_path, safe_value_preview(value), max_digits=max_digits
+        )
 
     if not isinstance(value, str):
         raise IndentureError(
@@ -119,13 +135,14 @@ def parse_strict_decimal(value: object, field_path: str) -> Decimal:
 
     raw = value.strip()
     preview = safe_value_preview(raw)
-    if len(raw) > _MAX_DECIMAL_STR_LEN:
+    effective_max_len = _MAX_DECIMAL_STR_LEN if max_str_len is None else max_str_len
+    if len(raw) > effective_max_len:
         raise IndentureError(
             [
                 ErrorDetail(
                     code=ErrorCode.INVALID_INPUT_TYPE,
                     field_path=field_path,
-                    message=f"Decimal string exceeds {_MAX_DECIMAL_STR_LEN} character limit.",
+                    message=f"Decimal string exceeds {effective_max_len} character limit.",
                     remediation="Provide a bounded decimal string.",
                     value_preview=preview,
                 )
@@ -190,7 +207,7 @@ def parse_strict_decimal(value: object, field_path: str) -> Decimal:
             ]
         ) from exc
 
-    return _validate_decimal_bounds(dec, field_path, preview)
+    return _validate_decimal_bounds(dec, field_path, preview, max_digits=max_digits)
 
 
 def canonical_decimal_str(value: Decimal) -> str:

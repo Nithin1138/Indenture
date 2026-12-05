@@ -688,7 +688,7 @@ def verify_and_replay_receipt(
             algorithm_versions=alg_dict,
             calculation_payload=payload,
         )
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, RecursionError) as exc:
         return _mismatch_result(
             outcome=ReplayOutcome.MISMATCH,
             schema_version=schema_str,
@@ -736,7 +736,7 @@ def verify_and_replay_receipt(
                     "Receipt non_deterministic_metadata_hash disagrees with "
                     "non_deterministic_metadata."
                 )
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, RecursionError) as exc:
             mismatches.append(f"Non-canonical non_deterministic_metadata: {exc}")
 
     if not self_hash_matches:
@@ -753,6 +753,19 @@ def verify_and_replay_receipt(
         contract = _reconstruct_contract(
             _as_mapping(payload.get("canonical_contract"), "calculation_payload.canonical_contract")
         )
+        if contract.schema_version != "1.0":
+            raise ValueError(
+                f"Unsupported canonical_contract.schema_version {contract.schema_version!r}."
+            )
+        if (
+            len(contract.currency) != 3
+            or not contract.currency.isascii()
+            or not contract.currency.isupper()
+            or not contract.currency.isalpha()
+        ):
+            raise ValueError(f"Invalid canonical_contract.currency {contract.currency!r}.")
+        if contract.issue_date > contract.maturity_date:
+            raise ValueError("canonical_contract.issue_date exceeds maturity_date.")
         prov_map = _as_mapping(
             payload.get("contract_provenance"), "calculation_payload.contract_provenance"
         )
@@ -769,6 +782,12 @@ def verify_and_replay_receipt(
             _as_mapping(cals_map.get("schedule_calendar"), "calendars.schedule_calendar"),
             "calendars.schedule_calendar",
         )
+        if contract.schedule.holidays is not None and not set(contract.schedule.holidays).issubset(
+            set(schedule_cal.holidays)
+        ):
+            raise ValueError(
+                "calendars.schedule_calendar missing contract inline schedule.holidays."
+            )
         raw_settle_cal = cals_map.get("settlement_calendar")
         settlement_cal = (
             _reconstruct_calendar(
@@ -803,11 +822,7 @@ def verify_and_replay_receipt(
         bound_data_type = _as_enum(
             MarketDataType, val_map.get("bound_data_type"), "valuation_result.bound_data_type"
         )
-        if (
-            quality_policy is not None
-            and len(snapshot.decisions) == len(snapshot.observations)
-            and all(d.outcome != TrustOutcome.REJECT for d in snapshot.decisions)
-        ):
+        if quality_policy is not None:
             gate_check = evaluate_market_trust_gate(
                 contract,
                 snapshot.observations,
@@ -816,13 +831,32 @@ def verify_and_replay_receipt(
                 required_data_type=bound_data_type,
                 snapshot_id=snapshot.snapshot_id,
             )
-            if (
+            no_rejected_siblings = len(snapshot.decisions) == len(snapshot.observations) and all(
+                d.outcome != TrustOutcome.REJECT for d in snapshot.decisions
+            )
+            if gate_check.trust_gate_status == TrustOutcome.REJECT or len(
+                gate_check.usable_observations
+            ) != len(snapshot.observations):
+                mismatches.append(
+                    "Stored usable market_snapshot observations failed trust-gate re-evaluation "
+                    "under market_quality_policy."
+                )
+            elif no_rejected_siblings and (
                 gate_check.trust_gate_status != snapshot.trust_status
                 or gate_check.snapshot_hash != snapshot.snapshot_hash
             ):
                 mismatches.append(
                     "Stored market_snapshot disagrees with re-evaluated trust gate under "
                     "market_quality_policy."
+                )
+            elif (
+                not no_rejected_siblings
+                and gate_check.trust_gate_status == TrustOutcome.WARN
+                and snapshot.trust_status == TrustOutcome.ACCEPT
+            ):
+                mismatches.append(
+                    "Stored market_snapshot trust_status cannot be ACCEPT when usable "
+                    "observations trigger WARN under market_quality_policy."
                 )
         raw_arsc = payload.get("arsc_certificate")
         include_arsc = raw_arsc is not None

@@ -151,6 +151,13 @@ def test_solver_distressed_expansion_negative_yield_bisection_and_endpoints(
     assert res_neg_clean.target_dirty_price_per_100 > Decimal("0")
     assert ctx50.abs(ctx50.subtract(res_neg_clean.yield_annual, Decimal("250"))) < Decimal("1e-10")
 
+    # Regular coupon bond solve converges via Newton-Raphson (not pure bisection)
+    reg_target = price_bond_from_yield(c_mb, s_mb, l_mb, "0.065").clean_price_per_100
+    reg_solve = solve_yield_from_price(c_mb, s_mb, l_mb, reg_target, PriceBasis.CLEAN_PRICE)
+    assert reg_solve.status == "CONVERGED"
+    assert "NEWTON" in reg_solve.solver_path
+    assert ctx50.abs(ctx50.subtract(reg_solve.yield_annual, Decimal("0.065"))) < Decimal("1e-12")
+
 
 @pytest.mark.unit
 def test_solver_error_modes_degeneracy_bracket_and_non_convergence(

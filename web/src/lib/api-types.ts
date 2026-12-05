@@ -69,6 +69,7 @@ export interface ValidateTermSheetResponse {
   convention_fingerprint: string | null;
   canonical_contract: Record<string, unknown> | null;
   provenance: Record<string, unknown> | null;
+  warnings?: string[];
   errors: ErrorDetail[];
 }
 
@@ -186,6 +187,7 @@ export interface PriceValuationResponse {
     compounding_method: string;
     compounding_frequency_per_year: number;
     yield_time_basis: string;
+    discount_date_basis?: string | null;
   };
   trust_gate: {
     snapshot_id: string;
@@ -248,6 +250,7 @@ export interface PriceValuationResponse {
     calculation_payload: Record<string, unknown>;
   };
   receipt_canonical_json: string;
+  warnings?: string[];
 }
 
 export interface ObservedPointDto {

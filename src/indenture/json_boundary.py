@@ -12,6 +12,7 @@ from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
 _MAX_DECIMAL_TOKEN_LEN = 128
 _MAX_SIGNIFICANT_DIGITS = 64
 _MAX_ABS_ADJUSTED_EXP = 64
+MAX_JSON_NESTING_DEPTH = 64
 
 
 def _reject_nonfinite_json_constant(token: str) -> object:
@@ -42,8 +43,19 @@ def parse_json_decimal_token(token: str) -> Decimal:
     return dec
 
 
-def normalize_json_decimals_for_wire(value: object) -> Any:
+def normalize_json_decimals_for_wire(value: object, *, _depth: int = 0) -> Any:
     """Convert parsed Decimal leaves to ASCII decimal strings for Pydantic JSON re-validation."""
+    if _depth > MAX_JSON_NESTING_DEPTH:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INPUT_FILE_ERROR,
+                    field_path="<body_json>",
+                    message=f"JSON nesting exceeds {MAX_JSON_NESTING_DEPTH} depth limit.",
+                    remediation="Flatten nested JSON arrays/objects within depth limits.",
+                )
+            ]
+        )
     if isinstance(value, Decimal):
         tup = value.as_tuple()
         if (
@@ -53,9 +65,9 @@ def normalize_json_decimals_for_wire(value: object) -> Any:
             return canonical_decimal_str(value)
         return str(value)
     if isinstance(value, dict):
-        return {k: normalize_json_decimals_for_wire(v) for k, v in value.items()}
+        return {k: normalize_json_decimals_for_wire(v, _depth=_depth + 1) for k, v in value.items()}
     if isinstance(value, list):
-        return [normalize_json_decimals_for_wire(item) for item in value]
+        return [normalize_json_decimals_for_wire(item, _depth=_depth + 1) for item in value]
     return value
 
 

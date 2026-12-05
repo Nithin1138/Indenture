@@ -49,6 +49,11 @@ _EU = DayCountConvention.THIRTY_E_360_EURO
         # Same-month 30->31 zero-day degeneracy
         (_US, date(2025, 3, 30), date(2025, 3, 31), False, 0, 360),
         (_EU, date(2025, 3, 30), date(2025, 3, 31), None, 0, 360),
+        # Month-end 31->31 vectors catching d1==31 and d2==31 normalization rules
+        (_US, date(2025, 1, 31), date(2025, 3, 31), True, 60, 360),
+        (_US, date(2025, 1, 31), date(2025, 3, 31), False, 60, 360),
+        (_EU, date(2025, 1, 31), date(2025, 3, 31), None, 60, 360),
+        (_US, date(2025, 1, 31), date(2025, 5, 31), False, 120, 360),
     ],
 )
 def test_golden_standard_day_count_vectors(

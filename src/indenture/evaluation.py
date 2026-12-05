@@ -273,8 +273,22 @@ def run_evaluation_showcase() -> dict[str, Any]:
         _CTX.divide(Decimal(12), Decimal(366)),
         _CTX.divide(Decimal(9), Decimal(365)),
     )
+    additivity_ok = True
+    for add_dc in (
+        DayCountConvention.ACT_360,
+        DayCountConvention.ACT_365F,
+        DayCountConvention.THIRTY_E_360_EURO,
+    ):
+        impl = DEFAULT_DAY_COUNT_REGISTRY.get(add_dc)
+        f_ab = impl.fraction(date(2025, 1, 15), date(2025, 4, 10)).fraction
+        f_bc = impl.fraction(date(2025, 4, 10), date(2025, 7, 15)).fraction
+        f_ac = impl.fraction(date(2025, 1, 15), date(2025, 7, 15)).fraction
+        if _CTX.abs(_CTX.subtract(_CTX.add(f_ab, f_bc), f_ac)) > Decimal("1e-45"):
+            additivity_ok = False
     dc_ok = (
-        _CTX.abs(_CTX.subtract(leap_cross_res.fraction, expected_leap_cross)) <= Decimal("1e-45")
+        additivity_ok
+        and _CTX.abs(_CTX.subtract(leap_cross_res.fraction, expected_leap_cross))
+        <= Decimal("1e-45")
         and len(DEFAULT_DAY_COUNT_REGISTRY.list_conventions()) == 6
     )
 

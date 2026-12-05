@@ -52,15 +52,52 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const mobileDialogRef = React.useRef<HTMLDivElement | null>(null);
+  const contentWrapperRef = React.useRef<HTMLDivElement | null>(null);
+
   React.useEffect(() => {
+    const contentEl = contentWrapperRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (contentEl) {
+      contentEl.inert = mobileOpen;
+    }
     if (!mobileOpen) return;
+    const dialog = mobileDialogRef.current;
+    if (dialog) {
+      const firstFocusable = dialog.querySelector<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      window.requestAnimationFrame(() => firstFocusable?.focus());
+    }
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         closeMobileMenu();
+        return;
+      }
+      if (e.key === "Tab" && dialog) {
+        const focusables = Array.from(
+          dialog.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (contentEl) {
+        contentEl.inert = false;
+      }
+    };
   }, [mobileOpen, closeMobileMenu]);
 
   React.useEffect(() => {
@@ -168,6 +205,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile slide-over navigation */}
       {mobileOpen && (
         <div
+          ref={mobileDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Workspace navigation menu"
@@ -182,7 +220,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div
+        ref={contentWrapperRef}
+        aria-hidden={mobileOpen || undefined}
+        className="flex-1 min-w-0 flex flex-col"
+      >
         {/* Compact mobile top bar */}
         <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-4">
           <button

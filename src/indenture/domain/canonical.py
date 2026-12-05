@@ -47,8 +47,13 @@ def _encode_json_string(value: str) -> str:
     return "".join(out)
 
 
-def canonical_json_encode(value: object) -> str:
+_MAX_CANONICAL_JSON_DEPTH = 64
+
+
+def canonical_json_encode(value: object, *, _depth: int = 0) -> str:
     """Serialize JSON-compatible values deterministically without stdlib ``json`` I/O."""
+    if _depth > _MAX_CANONICAL_JSON_DEPTH:
+        raise ValueError(f"Canonical JSON nesting exceeds {_MAX_CANONICAL_JSON_DEPTH} depth limit.")
     if value is None:
         return "null"
     if isinstance(value, bool):
@@ -65,10 +70,13 @@ def canonical_json_encode(value: object) -> str:
                 raise TypeError(
                     f"Canonical JSON object keys must be str, got {type(key).__name__}."
                 )
-            items.append(f"{_encode_json_string(key)}:{canonical_json_encode(value[key])}")
+            encoded_val = canonical_json_encode(value[key], _depth=_depth + 1)
+            items.append(f"{_encode_json_string(key)}:{encoded_val}")
         return "{" + ",".join(items) + "}"
     if isinstance(value, Sequence) and not isinstance(value, (bytes, bytearray)):
-        return "[" + ",".join(canonical_json_encode(item) for item in value) + "]"
+        return (
+            "[" + ",".join(canonical_json_encode(item, _depth=_depth + 1) for item in value) + "]"
+        )
     raise TypeError(f"Unsupported type in canonical JSON encoding: {type(value).__name__}.")
 
 

@@ -88,7 +88,7 @@ export function BenchmarkScalingChart({ points }: { points: BenchmarkScalingPoin
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 border-t-2 border-[var(--accent-primary)] inline-block" />
+            <span className="w-4 border-t-2 border-[var(--accent-primary-graphic)] inline-block" />
             Process Pool Throughput (val/s)
           </span>
           <span className="inline-flex items-center gap-1.5">

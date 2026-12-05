@@ -54,7 +54,7 @@ function buildMockFetchResponse(url: string): Response {
         market_quote_units: ["DECIMAL_ANNUAL_YIELD"],
         demand_estimation_modes: ["OBSERVED_PRICE_QUANTITY", "ORDERBOOK_IMPLIED"],
         data_provenance_values: ["EMPIRICAL", "SYNTHETIC_EXPERIMENT"],
-        arsc_precision_ladder: [50, 80, 128, 256],
+        arsc_precision_ladder: [50, 80, 120, 180, 256],
         default_parallel_threshold: 250,
         max_http_request_bytes: 5242880,
         max_http_batch_items: 1000,
@@ -208,7 +208,7 @@ describe("Phase 8 cross-page accessibility & UI refinements", () => {
   });
 
   it("defines focus-visible, skip-link, light/dark themes, and reduced-motion safeguards in globals.css", () => {
-    const cssPath = path.resolve(process.cwd(), "src/styles/globals.css");
+    const cssPath = path.resolve(import.meta.dirname, "../styles/globals.css");
     const css = fs.readFileSync(cssPath, "utf-8");
     expect(css).toContain(":focus-visible");
     expect(css).toContain(".skip-link");

@@ -6,7 +6,7 @@ import json
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -458,3 +458,49 @@ def test_verification_failure_blocks_verified_status(
     assert res.outcome == ReplayOutcome.MISMATCH
     assert res.verification_status == "BLOCKED_ROUNDING_UNRESOLVED"
     assert any("INV-12" in m for m in res.mismatches)
+
+
+@pytest.mark.replay
+@pytest.mark.regression
+def test_replay_blocks_sibling_reject_trust_gate_bypass(
+    valid_bullet_termsheet_dict: dict[str, Any],
+) -> None:
+    """Tampered receipt containing a sibling REJECT observation must re-run trust gate & fail."""
+    clean_receipt = _build_fixture_receipt(
+        valid_bullet_termsheet_dict,
+        data_type=MarketDataType.YIELD,
+        quote_value="0.0725",
+        include_arsc=True,
+        include_risk=False,
+    )
+    from indenture.domain import sha256_canonical_json
+    from indenture.receipts import compute_receipt_calculation_hash
+
+    tampered = clean_receipt.to_canonical_dict()
+    payload = dict(cast(dict[str, Any], tampered["calculation_payload"]))
+    mkt_snap = dict(cast(dict[str, Any], payload["market_snapshot"]))
+    raw_obs_list = cast(list[dict[str, Any]], mkt_snap["observations"])
+    usable_obs = dict(raw_obs_list[0])
+    bad_sibling = dict(usable_obs)
+    bad_sibling["value"] = "-99.0"
+    bad_sibling["unit"] = "BAD_UNIT"
+    mkt_snap["observations"] = [usable_obs, bad_sibling]
+    new_snap_hash = sha256_canonical_json(mkt_snap)
+    payload["market_snapshot"] = mkt_snap
+    payload["market_snapshot_hash"] = new_snap_hash
+    stage_hashes = dict(cast(dict[str, Any], payload["stage_hashes"]))
+    stage_hashes["market_snapshot_hash"] = new_snap_hash
+    payload["stage_hashes"] = stage_hashes
+    tampered["calculation_payload"] = payload
+    tampered["calculation_hash"] = compute_receipt_calculation_hash(
+        receipt_schema_version=str(tampered["receipt_schema_version"]),
+        engine_version=str(tampered["engine_version"]),
+        algorithm_versions=cast(dict[str, object], tampered["algorithm_versions"]),
+        calculation_payload=cast(dict[str, object], payload),
+    )
+
+    replayed = verify_and_replay_receipt(tampered)
+    assert replayed.outcome == ReplayOutcome.MISMATCH
+    assert any(
+        "market_snapshot" in s.stage and not s.matches for s in replayed.stage_comparisons
+    ) or any("snapshot" in m.lower() or "decision" in m.lower() for m in replayed.mismatches)

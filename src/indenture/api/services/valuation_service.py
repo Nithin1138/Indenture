@@ -327,7 +327,11 @@ def price_single_bond(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
         },
         "risk_metrics": risk_dict,
         "arsc_certificate": arsc_dict,
-        "warnings": list(compiled.warnings),
+        "warnings": (
+            [*compiled.warnings, snapshot_val.precision_discrepancy_warning]
+            if snapshot_val.precision_discrepancy_warning is not None
+            else list(compiled.warnings)
+        ),
         "receipt": receipt.to_canonical_dict(),
         "receipt_canonical_json": canonical_json_encode(receipt.to_canonical_dict()),
     }

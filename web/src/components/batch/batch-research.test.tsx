@@ -111,6 +111,11 @@ describe("Phase 7 Batch Valuation & Research Lab", () => {
 
     await user.click(screen.getByRole("button", { name: /Replay/i }));
     expect(window.sessionStorage.getItem("indenture.pendingReplayReceipt")).toContain("sha256:aaaa");
+
+    // Editing manifest invalidates stale batch results immediately
+    const manifestBox = screen.getByLabelText(/Batch Manifest JSON/i);
+    await user.type(manifestBox, " ");
+    expect(screen.queryByText(/Batch Results · SAMPLE-BATCH-01/i)).not.toBeInTheDocument();
   });
 
   it("renders all 5 Research Lab sections with honest negative findings and benchmark telemetry", async () => {
@@ -235,13 +240,22 @@ describe("Phase 7 Batch Valuation & Research Lab", () => {
                 monotonic_degradation_observed: true,
                 records: [
                   {
-                    regime_id: "noisy_narrow",
+                    regime_id: "isoelastic_noisy_narrow",
                     estimation_mode: "OBSERVED_PRICE_QUANTITY",
-                    stress_level: "high_noise",
+                    stress_level: "1",
                     data_provenance: "SYNTHETIC_EXPERIMENT",
                     true_elasticity: "-2.5000",
                     estimated_elasticity: "0.3733",
                     abs_relative_error: "1.149320",
+                  },
+                  {
+                    regime_id: "concentrated_whale_stress_book",
+                    estimation_mode: "ORDERBOOK_IMPLIED",
+                    stress_level: "2",
+                    data_provenance: "SYNTHETIC_EXPERIMENT",
+                    true_elasticity: "-2.5000",
+                    estimated_elasticity: "-0.8500",
+                    abs_relative_error: "0.660000",
                   },
                 ],
               },
@@ -336,7 +350,8 @@ describe("Phase 7 Batch Valuation & Research Lab", () => {
 
     await user.click(screen.getByRole("tab", { name: /3\. Demand Recovery/i }));
     expect(screen.getByText(/Honest Negative & Failed Recovery Regimes/i)).toBeInTheDocument();
-    expect(screen.getAllByText("noisy_narrow").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("isoelastic_noisy_narrow").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("concentrated_whale_stress_book").length).toBeGreaterThanOrEqual(1);
 
     await user.click(screen.getByRole("tab", { name: /5\. Benchmarks & RSS/i }));
     expect(screen.getByText(/Darwin \(arm64, 10 CPUs\)/i)).toBeInTheDocument();

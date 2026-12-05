@@ -6,10 +6,15 @@ import { Download, FileUp, Play, ShieldCheck, Sparkles } from "lucide-react";
 import {
   fetchFixtureById,
   IndentureApiError,
-  runBatchValuations,
+  runBatchValuationsRaw,
 } from "@/lib/api-client";
 import type { BatchExecutionResponse, BatchItemResultDto } from "@/lib/api-types";
-import { downloadTextFile, formatDecimalForDisplay, truncateDigest } from "@/lib/utils";
+import {
+  downloadTextFile,
+  extractJsonTopLevelPropertyRaw,
+  formatDecimalForDisplay,
+  truncateDigest,
+} from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable, type TableColumn } from "@/components/ui/data-table";
@@ -79,25 +84,67 @@ export function BatchWorkspace() {
     return () => window.clearInterval(id);
   }, [running]);
 
+  const sampleReqSeqRef = React.useRef(0);
+  const runReqSeqRef = React.useRef(0);
+  const sampleAbortRef = React.useRef<AbortController | null>(null);
+  const runAbortRef = React.useRef<AbortController | null>(null);
+
+  const invalidateSampleRequests = React.useCallback(() => {
+    sampleReqSeqRef.current += 1;
+    sampleAbortRef.current?.abort();
+    sampleAbortRef.current = null;
+    setLoadingSample(false);
+  }, []);
+
+  const invalidateRunRequests = React.useCallback(() => {
+    runReqSeqRef.current += 1;
+    runAbortRef.current?.abort();
+    runAbortRef.current = null;
+    setRunning(false);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      sampleAbortRef.current?.abort();
+      runAbortRef.current?.abort();
+    };
+  }, []);
+
   const preview = React.useMemo(() => inspectManifest(manifestJson), [manifestJson]);
 
   async function handleLoadSample() {
+    invalidateSampleRequests();
+    invalidateRunRequests();
+    const reqId = ++sampleReqSeqRef.current;
+    const controller = new AbortController();
+    sampleAbortRef.current = controller;
+
     setLoadingSample(true);
     setError(null);
     setResult(null);
     try {
-      const fix = await fetchFixtureById("batch_sample_manifest");
+      const fix = await fetchFixtureById("batch_sample_manifest", controller.signal);
+      if (reqId !== sampleReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setManifestJson(JSON.stringify(fix.payload, null, 2));
     } catch (err) {
+      if (reqId !== sampleReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) setError(err);
     } finally {
-      setLoadingSample(false);
+      if (reqId === sampleReqSeqRef.current) {
+        setLoadingSample(false);
+      }
     }
   }
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    invalidateSampleRequests();
+    invalidateRunRequests();
     setError(null);
     setResult(null);
     try {
@@ -117,21 +164,49 @@ export function BatchWorkspace() {
   }
 
   async function handleRunBatch() {
+    invalidateRunRequests();
+    const reqId = ++runReqSeqRef.current;
+    const controller = new AbortController();
+    runAbortRef.current = controller;
+
     setRunning(true);
     setElapsedMs(0);
     setError(null);
+    setResult(null);
     try {
       const obj = JSON.parse(manifestJson) as Record<string, unknown>;
-      const res = await runBatchValuations({
-        manifest_version: String(obj.manifest_version ?? ""),
-        batch_id: String(obj.batch_id ?? ""),
-        items: Array.isArray(obj.items) ? obj.items : [],
-        execution_mode: executionMode,
-        workers: Number.parseInt(workers, 10) || 4,
-        parallel_threshold: Number.parseInt(parallelThreshold, 10) || 250,
-      });
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+        throw new Error("Root must be a JSON object.");
+      }
+      const manifestVersionRaw =
+        extractJsonTopLevelPropertyRaw(manifestJson, "manifest_version") ??
+        JSON.stringify(String(obj.manifest_version ?? ""));
+      const batchIdRaw =
+        extractJsonTopLevelPropertyRaw(manifestJson, "batch_id") ??
+        JSON.stringify(String(obj.batch_id ?? ""));
+      const itemsRaw =
+        extractJsonTopLevelPropertyRaw(manifestJson, "items") ??
+        JSON.stringify(Array.isArray(obj.items) ? obj.items : []);
+      const workersTrimmed = workers.trim();
+      const thresholdTrimmed = parallelThreshold.trim();
+      const workersRaw = /^-?\d+$/.test(workersTrimmed)
+        ? workersTrimmed
+        : JSON.stringify(workersTrimmed);
+      const thresholdRaw = /^-?\d+$/.test(thresholdTrimmed)
+        ? thresholdTrimmed
+        : JSON.stringify(thresholdTrimmed);
+      const rawBody = `{"manifest_version":${manifestVersionRaw},"batch_id":${batchIdRaw},"items":${itemsRaw},"execution_mode":${JSON.stringify(
+        executionMode
+      )},"workers":${workersRaw},"parallel_threshold":${thresholdRaw}}`;
+      const res = await runBatchValuationsRaw(rawBody, controller.signal);
+      if (reqId !== runReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setResult(res);
     } catch (err) {
+      if (reqId !== runReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) {
         setError(err);
       } else {
@@ -147,7 +222,9 @@ export function BatchWorkspace() {
         );
       }
     } finally {
-      setRunning(false);
+      if (reqId === runReqSeqRef.current) {
+        setRunning(false);
+      }
     }
   }
 
@@ -269,7 +346,7 @@ export function BatchWorkspace() {
         <CardContent className="space-y-4">
           <div className="rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
             <strong>Sequential vs. Process-Pool Trade-Off:</strong> Spawn-isolated worker pools pay
-            ~133 ms startup + IPC pickling cost and break even empirically around{" "}
+            sub-second startup + IPC pickling overhead and break even empirically around{" "}
             <strong className="text-[var(--text-primary)]">N &ge; 250</strong> items. Under{" "}
             <code>AUTO</code>, smaller manifests run directly in-process sequentially.
           </div>
@@ -287,7 +364,13 @@ export function BatchWorkspace() {
               spellCheck={false}
               placeholder='Paste a batch manifest JSON object or click "Load Sample Batch".'
               value={manifestJson}
-              onChange={(e) => setManifestJson(e.target.value)}
+              onChange={(e) => {
+                invalidateSampleRequests();
+                invalidateRunRequests();
+                setManifestJson(e.target.value);
+                setResult(null);
+                setError(null);
+              }}
               className="w-full rounded-[6px] border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 text-xs leading-5 tabular-nums-mono text-[var(--text-primary)]"
             />
             {manifestJson.trim() && !preview.valid && preview.error && (
@@ -307,20 +390,35 @@ export function BatchWorkspace() {
                 { value: "PROCESS_POOL", label: "PROCESS_POOL (Spawn Workers)" },
               ]}
               value={executionMode}
-              onChange={(e) => setExecutionMode(e.target.value)}
+              onChange={(e) => {
+                invalidateRunRequests();
+                setExecutionMode(e.target.value);
+                setResult(null);
+                setError(null);
+              }}
             />
             <TextInput
               id="batch-workers"
               label="Pool Workers (1–16)"
               value={workers}
-              onChange={(e) => setWorkers(e.target.value)}
+              onChange={(e) => {
+                invalidateRunRequests();
+                setWorkers(e.target.value);
+                setResult(null);
+                setError(null);
+              }}
               monospace
             />
             <TextInput
               id="batch-threshold"
               label="Parallel Threshold"
               value={parallelThreshold}
-              onChange={(e) => setParallelThreshold(e.target.value)}
+              onChange={(e) => {
+                invalidateRunRequests();
+                setParallelThreshold(e.target.value);
+                setResult(null);
+                setError(null);
+              }}
               monospace
             />
             <div className="flex justify-end">

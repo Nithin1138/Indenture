@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { downloadTextFile, formatDecimalForDisplay, truncateDigest } from "./utils";
+import {
+  downloadTextFile,
+  escapeCsvCell,
+  extractJsonTopLevelPropertyRaw,
+  formatDecimalForDisplay,
+  sanitizeDownloadFilename,
+  truncateDigest,
+} from "./utils";
 
 describe("formatDecimalForDisplay", () => {
   it("preserves arbitrary-precision backend decimal strings without JS float rounding", () => {
@@ -36,5 +43,19 @@ describe("formatDecimalForDisplay", () => {
       clickSpy.mockRestore();
       vi.useRealTimers();
     }
+  });
+
+  it("formats scientific decimals, sanitizes filenames, neutralizes CSV formulas, and slices raw JSON properties", () => {
+    expect(formatDecimalForDisplay("1.25e-4")).toBe("0.000125");
+    expect(formatDecimalForDisplay("-3.5E+3")).toBe("-3,500");
+    expect(sanitizeDownloadFilename("../bad/bond:01?.csv")).toBe("bad_bond_01_.csv");
+    expect(escapeCsvCell("=CMD()")).toBe("\"'=CMD()\"");
+    expect(escapeCsvCell("+1+1")).toBe("\"'+1+1\"");
+    expect(escapeCsvCell("-101.2500")).toBe("-101.2500");
+    expect(escapeCsvCell("plain, text")).toBe("\"plain, text\"");
+
+    const raw = '{"manifest_version":"1.0","batch_id":"B1","items":[{"face":1000.00}]}';
+    expect(extractJsonTopLevelPropertyRaw(raw, "items")).toBe('[{"face":1000.00}]');
+    expect(extractJsonTopLevelPropertyRaw(raw, "batch_id")).toBe('"B1"');
   });
 });

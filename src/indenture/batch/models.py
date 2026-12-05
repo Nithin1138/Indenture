@@ -280,7 +280,7 @@ def parse_batch_item_mapping(
     entry: object,
     *,
     idx: int,
-    seen_ids: set[str],
+    seen_ids: set[str] | None = None,
     field_prefix: str = "manifest.items",
 ) -> BatchItemSpec | InvalidBatchManifestItem:
     """Parse one batch item JSON mapping with strict structure and error isolation."""
@@ -308,18 +308,19 @@ def parse_batch_item_mapping(
             ]
         )
     item_id = item_id_raw.strip()
-    if item_id in seen_ids:
-        raise IndentureError(
-            [
-                ErrorDetail(
-                    code=ErrorCode.INVALID_INPUT_TYPE,
-                    field_path=f"{field_prefix}[{idx}].item_id",
-                    message=f"Duplicate batch item_id {item_id!r}.",
-                    remediation="Ensure every batch item has a unique item_id.",
-                )
-            ]
-        )
-    seen_ids.add(item_id)
+    if seen_ids is not None:
+        if item_id in seen_ids:
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path=f"{field_prefix}[{idx}].item_id",
+                        message=f"Duplicate batch item_id {item_id!r}.",
+                        remediation="Ensure every batch item has a unique item_id.",
+                    )
+                ]
+            )
+        seen_ids.add(item_id)
 
     try:
         missing_item = sorted(_REQUIRED_ITEM_KEYS - set(entry.keys()))

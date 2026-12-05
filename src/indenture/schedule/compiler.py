@@ -19,6 +19,8 @@ from indenture.domain.enums import (
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
 from indenture.schedule.models import BondSchedule, CouponPeriod
 
+MAX_SCHEDULE_PERIODS = 2_400
+
 
 def _add_months_roll(
     anchor: date,
@@ -29,6 +31,22 @@ def _add_months_roll(
     total_months = (anchor.year * 12 + (anchor.month - 1)) + delta_months
     target_year, target_month_zero = divmod(total_months, 12)
     target_month = target_month_zero + 1
+    if target_year < 1 or target_year > 9999:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_SCHEDULE_STUB,
+                    field_path="maturity_date",
+                    message=(
+                        f"Schedule period generation crossed ISO calendar bounds "
+                        f"(year={target_year})."
+                    ),
+                    remediation=(
+                        "Ensure bond accrual_start_date and maturity_date remain bounded."
+                    ),
+                )
+            ]
+        )
     max_day = std_calendar.monthrange(target_year, target_month)[1]
     target_day = max_day if eom or roll_day is None else min(roll_day, max_day)
     return date(target_year, target_month, target_day)
@@ -80,6 +98,19 @@ def _generate_backward_unadjusted(
     reg_desc: list[date] = [anchor]
     step = 1
     while reg_desc[-1] > d_start:
+        if len(reg_desc) > MAX_SCHEDULE_PERIODS + 2:
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_SCHEDULE_STUB,
+                        field_path="maturity_date",
+                        message=(
+                            f"Schedule exceeds maximum supported {MAX_SCHEDULE_PERIODS} periods."
+                        ),
+                        remediation="Reduce bond tenor or coupon frequency to <= 2400 periods.",
+                    )
+                ]
+            )
         reg_desc.append(_add_months_roll(anchor, -step * step_months, roll_day, eom))
         step += 1
 
@@ -193,6 +224,19 @@ def _generate_forward_unadjusted(
     reg_dates: list[date] = [anchor]
     step = 1
     while reg_dates[-1] < d_end:
+        if len(reg_dates) > MAX_SCHEDULE_PERIODS + 2:
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_SCHEDULE_STUB,
+                        field_path="maturity_date",
+                        message=(
+                            f"Schedule exceeds maximum supported {MAX_SCHEDULE_PERIODS} periods."
+                        ),
+                        remediation="Reduce bond tenor or coupon frequency to <= 2400 periods.",
+                    )
+                ]
+            )
         reg_dates.append(_add_months_roll(anchor, step * step_months, roll_day, eom))
         step += 1
 
@@ -274,9 +318,7 @@ def _generate_forward_unadjusted(
                 )
             ]
         )
-    if contract.first_coupon_date is not None and (
-        len(unadjusted) < 3 or contract.first_coupon_date != unadjusted[1]
-    ):
+    if contract.first_coupon_date is not None and contract.first_coupon_date != unadjusted[1]:
         raise IndentureError(
             [
                 ErrorDetail(

@@ -35,7 +35,16 @@ export function ResearchWorkspace() {
   const [error, setError] = React.useState<IndentureApiError | null>(null);
   const [c2dFilter, setC2dFilter] = React.useState<string>("ALL");
 
-  const loadAll = React.useCallback(async (forceRefresh = false, signal?: AbortSignal) => {
+  const loadReqSeqRef = React.useRef(0);
+  const loadAbortRef = React.useRef<AbortController | null>(null);
+
+  const loadAll = React.useCallback(async (forceRefresh = false) => {
+    loadReqSeqRef.current += 1;
+    const reqId = loadReqSeqRef.current;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+
     if (forceRefresh) {
       setRefreshing(true);
     } else {
@@ -44,16 +53,21 @@ export function ResearchWorkspace() {
     setError(null);
     try {
       const [resData, benchData] = await Promise.all([
-        runResearchSuite(forceRefresh, signal),
-        fetchBenchmarkResults(signal),
+        runResearchSuite(forceRefresh, controller.signal),
+        fetchBenchmarkResults(controller.signal),
       ]);
+      if (reqId !== loadReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setResearch(resData);
       setBenchmarks(benchData);
     } catch (err) {
-      if (signal?.aborted) return;
+      if (reqId !== loadReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) setError(err);
     } finally {
-      if (!signal?.aborted) {
+      if (reqId === loadReqSeqRef.current) {
         setLoading(false);
         setRefreshing(false);
       }
@@ -61,16 +75,19 @@ export function ResearchWorkspace() {
   }, []);
 
   React.useEffect(() => {
-    const controller = new AbortController();
-    loadAll(false, controller.signal);
-    return () => controller.abort();
+    loadAll(false);
+    return () => {
+      loadReqSeqRef.current += 1;
+      loadAbortRef.current?.abort();
+    };
   }, [loadAll]);
 
   const filteredC2d = React.useMemo(() => {
     if (!research) return [];
     const recs = research.c2d_study.records;
     if (c2dFilter === "EVALUATED") return recs.filter((r) => r.status === "EVALUATED");
-    if (c2dFilter === "REJECTED") return recs.filter((r) => r.status !== "EVALUATED");
+    if (c2dFilter === "REJECTED") return recs.filter((r) => r.status === "REJECTED_INVALID");
+    if (c2dFilter === "NO_OP") return recs.filter((r) => r.status === "NO_OP");
     if (c2dFilter === "NULL_STEP") return recs.filter((r) => r.step_absorbed_null_demand_shift);
     return recs;
   }, [research, c2dFilter]);
@@ -301,7 +318,7 @@ export function ResearchWorkspace() {
                     </CardDescription>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {["ALL", "EVALUATED", "REJECTED", "NULL_STEP"].map((mode) => (
+                    {["ALL", "EVALUATED", "REJECTED", "NULL_STEP", "NO_OP"].map((mode) => (
                       <Button
                         key={mode}
                         size="sm"
@@ -408,12 +425,31 @@ export function ResearchWorkspace() {
                       Honest Negative &amp; Failed Recovery Regimes
                     </p>
                     <p>
-                      Under <code>noisy_narrow</code> (±15% noise across a narrow price spread),
-                      log-log OLS degrades severely with{" "}
-                      <code>abs_relative_error &gt; 1.14</code> and a sign flip relative to true{" "}
-                      <code>-2.50</code>. Under <code>concentrated_stress</code> (whale order book),
-                      discrete midpoint arc elasticity diverges by{" "}
-                      <code>abs_relative_error &gt; 1.40</code> vs. the heterogeneous baseline.
+                      Under <code>isoelastic_noisy_narrow</code> (±4% log noise across a narrow
+                      price spread), log-log OLS degrades severely relative to true{" "}
+                      <code>-2.50</code> (measured{" "}
+                      <code>
+                        abs_relative_error=
+                        {formatDecimalForDisplay(
+                          research.demand_study.records.find(
+                            (r) => r.regime_id === "isoelastic_noisy_narrow"
+                          )?.abs_relative_error,
+                          { maxFractionDigits: 4 }
+                        )}
+                      </code>
+                      ). Under <code>concentrated_whale_stress_book</code>, discrete midpoint arc
+                      elasticity over a sparse book diverges from continuous{" "}
+                      <code>Q = 1e8 · P^-2.50</code> (measured{" "}
+                      <code>
+                        abs_relative_error=
+                        {formatDecimalForDisplay(
+                          research.demand_study.records.find(
+                            (r) => r.regime_id === "concentrated_whale_stress_book"
+                          )?.abs_relative_error,
+                          { maxFractionDigits: 4 }
+                        )}
+                      </code>
+                      ).
                     </p>
                   </div>
                   <DataTable
@@ -504,11 +540,11 @@ export function ResearchWorkspace() {
                 </div>
 
                 <div className="rounded-[6px] border border-[var(--status-neutral-border)] bg-[var(--status-neutral-bg)] px-3.5 py-2.5 text-xs text-[var(--status-neutral-ink)]">
-                  <strong>Memory &amp; Sync API Bound Note:</strong> Retaining full{" "}
-                  <code>receipt_dict</code> payloads (~65 KiB/item) for 10,000 sequential+pool
-                  parity items elevates peak RSS to ~1.4 GiB; therefore synchronous HTTP{" "}
+                  <strong>Memory &amp; Sync API Bound Note:</strong> Full serialized valuation
+                  receipts grow linear RSS when buffered end-to-end; synchronous HTTP{" "}
                   <code>/api/v1/valuations/batch</code> enforces a 1,000-item bound while CLI{" "}
-                  <code>indenture batch</code> handles 10k–100k manifests cleanly.
+                  <code>indenture batch</code> streams up to 100,000 items in 500-item chunks using{" "}
+                  <code>O(chunk_size)</code> worker RAM and <code>O(N)</code> SHA-256 item-ID hashes.
                 </div>
 
                 <BenchmarkScalingChart points={benchmarks.scaling_curve} />

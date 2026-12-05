@@ -332,3 +332,67 @@ def test_cli_batch_lean_ndjson_streaming_supports_compact_large_scale_runs(
     ):
         streamed_items.extend(ch_res)
     assert tuple(streamed_items) == ref_pool.items
+
+    # Hardened CLI NDJSON security & streaming regression tests
+    # (a) JSON input with --ndjson-out emits unified batch_header -> items -> batch_summary
+    json_in = tmp_path / "batch_in.json"
+    json_in.write_text(json.dumps(manifest_dict), encoding="utf-8")
+    ndjson_from_json = tmp_path / "from_json.ndjson"
+    assert (
+        main(
+            [
+                "batch",
+                "--manifest",
+                str(json_in),
+                "--input-format",
+                "json",
+                "--mode",
+                "SEQUENTIAL",
+                "--lean",
+                "--ndjson-out",
+                "--out",
+                str(ndjson_from_json),
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    jlines = [json.loads(ln) for ln in ndjson_from_json.read_text(encoding="utf-8").splitlines()]
+    assert jlines[0]["record_type"] == "batch_header"
+    assert jlines[-1]["record_type"] == "batch_summary"
+    assert len(jlines) == 7
+
+    # (b) Symlink NDJSON input & output refused cleanly (O_NOFOLLOW)
+    sym_in = tmp_path / "sym_in.ndjson"
+    sym_in.symlink_to(ndjson_in)
+    assert main(["batch", "--manifest", str(sym_in), "--input-format", "ndjson"]) == 1
+    sym_err = json.loads(capsys.readouterr().out)
+    assert sym_err["errors"][0]["code"] == "INPUT_FILE_ERROR"
+
+    real_out = tmp_path / "real_out.json"
+    sym_out = tmp_path / "sym_out.json"
+    sym_out.symlink_to(real_out)
+    assert main(["batch", "--manifest", str(json_in), "--out", str(sym_out)]) == 1
+    capsys.readouterr()
+    assert not real_out.exists()
+
+    # (c) Oversized NDJSON line (> 1 MiB) emits structured batch_error on stdout NDJSON stream
+    huge_ndjson = tmp_path / "huge_line.ndjson"
+    huge_ndjson.write_bytes(b'{"item_id":"H","pad":"' + (b"x" * (1024 * 1024 + 64)) + b'"}\n')
+    assert (
+        main(
+            [
+                "batch",
+                "--manifest",
+                str(huge_ndjson),
+                "--input-format",
+                "ndjson",
+                "--ndjson-out",
+            ]
+        )
+        == 1
+    )
+    stream_lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+    err_rec = json.loads(stream_lines[-1])
+    assert err_rec["record_type"] == "batch_error"
+    assert err_rec["status"] == "ERROR"

@@ -230,9 +230,9 @@ Under the explicit nominal periodic-compounding yield convention ($P = P_{\text{
 - **Convexity:**
   $$\text{Conv} = \frac{1}{P}\frac{d^2 P}{dy^2} = \frac{1}{P} \sum_{p_i > d_{\text{settle}}} \tau_i \left(\tau_i + \frac{1}{m_y}\right) \text{CF}_i \cdot \left(1 + \frac{y}{m_y}\right)^{-m_y \tau_i - 2}$$
 - **DV01 / PV01 (Explicit Bump & Sign Convention):**
-  Using symmetric central yield bump $h = 1\text{ bp} = 0.0001$ (requiring $y - h > -m_y$), per 100 face:
-  $$\text{DV01}_{\text{per100}} = \frac{P_{\text{dirty}}(y - h) - P_{\text{dirty}}(y + h)}{2}$$
-  **Sign convention:** $\text{DV01} > 0$ represents the price **gain** for a $1\text{ bp}$ yield decrease ($\approx -\frac{dP}{dy} \cdot 10^{-4}$). Repricing cross-checks verify analytic $D_{\text{mod}}$ and $\text{Conv}$ against central finite differences.
+  Given symmetric central yield bump $h > 0$ (default $h = 1\text{ bp} = 0.0001$, requiring $y - h > -m_y$), per 100 face normalized strictly per $1\text{ bp}$:
+  $$\text{DV01}_{\text{per100}} = \frac{0.0001}{h} \cdot \frac{P_{\text{dirty}}(y - h) - P_{\text{dirty}}(y + h)}{2}$$
+  **Sign convention:** $\text{DV01} > 0$ represents the 1 bp price **gain** for a yield decrease ($\approx -\frac{dP}{dy} \cdot 10^{-4}$), invariant up to $O(h^2)$ across custom `bump_size`. Repricing cross-checks verify analytic $D_{\text{mod}}$ and $\text{Conv}$ against central finite differences.
 
 ### 5.2 Observed Demand Elasticity (`estimation_mode = OBSERVED_PRICE_QUANTITY`)
 

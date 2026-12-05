@@ -449,8 +449,9 @@ def interval_ln(
             )
         raw_lo = guard_ctx.ln(a_lo)
         raw_hi = guard_ctx.ln(a_hi)
-        pad_lo = Decimal((0, (2,), raw_lo.adjusted() - guard_prec + 1))
-        pad_hi = Decimal((0, (2,), raw_hi.adjusted() - guard_prec + 1))
+        min_guard_exp = emin - guard_prec + 1
+        pad_lo = Decimal((0, (2,), max(raw_lo.adjusted() - guard_prec + 1, min_guard_exp)))
+        pad_hi = Decimal((0, (2,), max(raw_hi.adjusted() - guard_prec + 1, min_guard_exp)))
         ln_lo = lo_ctx.plus(guard_ctx.subtract(raw_lo, pad_lo))
         ln_hi = hi_ctx.plus(guard_ctx.add(raw_hi, pad_hi))
     except (Overflow, InvalidOperation) as exc:
@@ -494,14 +495,21 @@ def interval_exp(
         a_hi = hi_ctx.plus(arg.upper)
         raw_lo = guard_ctx.exp(a_lo)
         raw_hi = guard_ctx.exp(a_hi)
+        min_guard_exp = emin - guard_prec + 1
         if raw_lo <= Decimal("0"):
             exp_lo = Decimal("0")
         else:
-            pad_lo = Decimal((0, (2,), raw_lo.adjusted() - guard_prec + 1))
+            pad_lo = Decimal((0, (2,), max(raw_lo.adjusted() - guard_prec + 1, min_guard_exp)))
             lo_candidate = lo_ctx.plus(guard_ctx.subtract(raw_lo, pad_lo))
             exp_lo = Decimal("0") if lo_candidate < Decimal("0") else lo_candidate
-        pad_hi = Decimal((0, (2,), raw_hi.adjusted() - guard_prec + 1))
-        exp_hi = hi_ctx.plus(guard_ctx.add(raw_hi, pad_hi))
+        if raw_hi <= Decimal("0"):
+            # Mathematically exp(x) > 0 for all finite x; enclose subnormal underflow strictly > 0.
+            exp_hi = hi_ctx.next_plus(Decimal("0"))
+        else:
+            pad_hi = Decimal((0, (2,), max(raw_hi.adjusted() - guard_prec + 1, min_guard_exp)))
+            exp_hi = hi_ctx.plus(guard_ctx.add(raw_hi, pad_hi))
+            if exp_hi <= Decimal("0"):
+                exp_hi = hi_ctx.next_plus(Decimal("0"))
     except (Overflow, InvalidOperation) as exc:
         if flag_sink is not None:
             flag_sink.add(type(exc).__name__)

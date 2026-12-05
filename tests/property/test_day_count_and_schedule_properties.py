@@ -119,7 +119,8 @@ def test_act_act_icma_fixed_grid_additivity(
     freq=st.sampled_from([1, 2, 4, 12]),
     n_periods=st.integers(min_value=2, max_value=6),
     direction=st.sampled_from(["BACKWARD", "FORWARD"]),
-    stub_days=st.sampled_from([0, 15]),
+    stub_kind=st.sampled_from(["NONE", "SHORT", "LONG"]),
+    stub_days=st.sampled_from([5, 15]),
     bdc=st.sampled_from(["UNADJUSTED", "FOLLOWING", "MODIFIED_FOLLOWING", "PRECEDING"]),
 )
 def test_schedule_compiler_determinism_partition_and_unadjusted_invariance(
@@ -131,6 +132,7 @@ def test_schedule_compiler_determinism_partition_and_unadjusted_invariance(
     freq: int,
     n_periods: int,
     direction: str,
+    stub_kind: str,
     stub_days: int,
     bdc: str,
 ) -> None:
@@ -157,14 +159,25 @@ def test_schedule_compiler_determinism_partition_and_unadjusted_invariance(
     other_day = other_max if eom or roll_day is None else min(roll_day, other_max)
     other_date = date(other_year, other_month, other_day)
 
+    if stub_kind == "NONE":
+        signed_days = 0
+        expected_periods = n_periods
+        stub_rule = "NONE"
+    elif stub_kind == "SHORT":
+        signed_days = stub_days
+        expected_periods = n_periods
+        stub_rule = "SHORT_INITIAL" if direction == "BACKWARD" else "SHORT_FINAL"
+    else:
+        signed_days = -stub_days
+        expected_periods = n_periods
+        stub_rule = "LONG_INITIAL" if direction == "BACKWARD" else "LONG_FINAL"
+
     if direction == "BACKWARD":
         maturity = anchor
-        accrual_start = other_date + timedelta(days=stub_days)
-        stub_rule = "SHORT_INITIAL" if stub_days > 0 else "NONE"
+        accrual_start = other_date + timedelta(days=signed_days)
     else:
         accrual_start = anchor
-        maturity = other_date - timedelta(days=stub_days)
-        stub_rule = "SHORT_FINAL" if stub_days > 0 else "NONE"
+        maturity = other_date - timedelta(days=signed_days)
 
     payload = clone_payload(valid_bullet_termsheet_dict)
     payload["coupon_frequency_per_year"] = freq
@@ -191,7 +204,7 @@ def test_schedule_compiler_determinism_partition_and_unadjusted_invariance(
 
     assert sched_1.periods[0].accrual_start == accrual_start
     assert sched_1.periods[-1].accrual_end == maturity
-    assert len(sched_1.periods) == n_periods
+    assert len(sched_1.periods) == expected_periods
     for idx, period in enumerate(sched_1.periods):
         assert period.period_index == idx + 1
         assert period.accrual_start < period.accrual_end

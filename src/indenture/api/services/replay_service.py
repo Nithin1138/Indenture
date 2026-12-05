@@ -128,14 +128,80 @@ def verify_receipt_digest_only(
             "reason": "Missing or invalid calculation_payload.",
         }
 
-    recomputed_hash = compute_receipt_calculation_hash(
-        receipt_schema_version=schema_ver,
-        engine_version=engine_ver,
-        algorithm_versions=alg_vers,
-        calculation_payload=payload,
-    )
+    mismatches: list[str] = []
+    expected_envelope_keys = {
+        "receipt_schema_version",
+        "engine_version",
+        "algorithm_versions",
+        "calculation_payload",
+        "calculation_hash",
+        "non_deterministic_metadata",
+        "non_deterministic_metadata_hash",
+        "integrity_notice",
+    }
+    missing_env = sorted(expected_envelope_keys - set(raw_receipt.keys()))
+    extra_env = sorted(set(raw_receipt.keys()) - expected_envelope_keys)
+    if missing_env:
+        mismatches.append(f"Missing receipt envelope keys: {missing_env}.")
+    if extra_env:
+        mismatches.append(f"Unexpected receipt envelope keys: {extra_env}.")
+    if raw_receipt.get("integrity_notice") != INTEGRITY_LIMITATION_NOTICE:
+        mismatches.append(
+            "Receipt 'integrity_notice' does not match required canonical integrity disclosure."
+        )
+
+    required_payload_keys = {
+        "canonical_contract",
+        "contract_provenance",
+        "convention_fingerprint",
+        "calendars",
+        "numerical_policy",
+        "market_quality_policy",
+        "market_snapshot",
+        "market_snapshot_hash",
+        "schedule_trace",
+        "cashflow_trace",
+        "valuation_result",
+        "arsc_certificate",
+        "verification_result",
+        "stage_hashes",
+    }
+    missing_payload = sorted(required_payload_keys - set(payload.keys()))
+    extra_payload = sorted(set(payload.keys()) - required_payload_keys)
+    if missing_payload:
+        mismatches.append(f"Missing calculation_payload sections: {missing_payload}.")
+    if extra_payload:
+        mismatches.append(f"Unexpected calculation_payload sections: {extra_payload}.")
+
+    try:
+        recomputed_hash = compute_receipt_calculation_hash(
+            receipt_schema_version=schema_ver,
+            engine_version=engine_ver,
+            algorithm_versions=alg_vers,
+            calculation_payload=payload,
+        )
+        recomputed_meta_hash = sha256_canonical_json(meta) if isinstance(meta, dict) else None
+    except (TypeError, ValueError, RecursionError) as exc:
+        mismatches.append(f"Non-canonical receipt encoding: {exc}")
+        return {
+            "verification_mode": "DIGEST_INTEGRITY_ONLY",
+            "outcome": ReplayOutcome.MISMATCH.value,
+            "receipt_schema_version": schema_ver,
+            "engine_version": engine_ver,
+            "version_compatible": True,
+            "self_hash_matches": False,
+            "metadata_hash_matches": False,
+            "trusted_digest": trusted_digest,
+            "trusted_digest_matches": False if trusted_digest is not None else None,
+            "stored_calculation_hash": stored_hash if isinstance(stored_hash, str) else None,
+            "recomputed_payload_hash": None,
+            "stage_comparisons": [],
+            "mismatches": mismatches,
+            "integrity_notice": INTEGRITY_LIMITATION_NOTICE,
+            "reason": "; ".join(mismatches),
+        }
+
     self_matches = isinstance(stored_hash, str) and recomputed_hash == stored_hash
-    recomputed_meta_hash = sha256_canonical_json(meta) if isinstance(meta, dict) else None
     meta_matches = (
         recomputed_meta_hash is not None
         and isinstance(meta_hash, str)
@@ -145,7 +211,6 @@ def verify_receipt_digest_only(
         recomputed_hash == trusted_digest and self_matches if trusted_digest is not None else None
     )
 
-    mismatches: list[str] = []
     if not self_matches:
         mismatches.append(
             "Stored calculation_hash disagrees with recomputed canonical payload digest."
@@ -165,11 +230,14 @@ def verify_receipt_digest_only(
     for stage_key, section_key in _STAGE_MAP:
         stored_stage_val = stage_map.get(stage_key)
         section_obj = payload.get(section_key)
-        actual_stage_val = (
-            sha256_canonical_json(section_obj)
-            if (section_obj is not None or stage_key != "arsc_hash")
-            else None
-        )
+        try:
+            actual_stage_val = (
+                sha256_canonical_json(section_obj)
+                if (section_obj is not None or stage_key != "arsc_hash")
+                else None
+            )
+        except (TypeError, ValueError, RecursionError):
+            actual_stage_val = None
         ok = (stage_key in stage_map) and (stored_stage_val == actual_stage_val)
         if not ok:
             mismatches.append(

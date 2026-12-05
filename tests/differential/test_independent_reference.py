@@ -265,3 +265,167 @@ def test_differential_midperiod_act365_and_analytic_sensitivity_oracle(
     # Sanity check independent 30/360 US day count on Feb leap / non-leap edge
     assert _indep_thirty_360_us(date(2025, 2, 28), date(2025, 3, 31)) == Fraction(30, 360)
     assert _indep_thirty_360_us(date(2024, 2, 29), date(2025, 2, 28)) == Fraction(360, 360)
+
+
+@pytest.mark.differential
+def test_independent_schedule_and_multi_convention_pricing_differential(
+    valid_bullet_termsheet_dict: dict[str, Any],
+) -> None:
+    """Verify schedule boundaries, ACT_360, 30E_360_EURO, ACT_ACT_ISDA, & ACT_ACT_ICMA."""
+    import calendar as std_calendar
+    from datetime import timedelta
+
+    def _indep_day_fraction(
+        conv: DayCountConvention, d1: date, d2: date, freq: int = 2
+    ) -> Fraction:
+        if conv == DayCountConvention.ACT_360:
+            return Fraction((d2 - d1).days, 360)
+        if conv == DayCountConvention.ACT_365F:
+            return Fraction((d2 - d1).days, 365)
+        if conv == DayCountConvention.THIRTY_E_360_EURO:
+            dd1 = 30 if d1.day == 31 else d1.day
+            dd2 = 30 if d2.day == 31 else d2.day
+            return Fraction(
+                360 * (d2.year - d1.year) + 30 * (d2.month - d1.month) + (dd2 - dd1), 360
+            )
+        if conv == DayCountConvention.ACT_ACT_ISDA:
+            total = Fraction(0)
+            cur = d1
+            while cur < d2:
+                y_end = date(cur.year + 1, 1, 1) if cur.year < d2.year else d2
+                yr_len = 366 if std_calendar.isleap(cur.year) else 365
+                total += Fraction((min(d2, y_end) - cur).days, yr_len)
+                cur = y_end
+            return total
+        raise ValueError(conv)
+
+    def _indep_price(
+        *,
+        periods: list[tuple[date, date, date]],
+        settlement: date,
+        conv: DayCountConvention,
+        coupon_rate: Fraction,
+        freq: int,
+        yield_annual: Fraction,
+    ) -> Decimal:
+        ctx = Context(prec=500, rounding=ROUND_HALF_EVEN, Emin=-999999, Emax=999999)
+        r_dec = ctx.divide(
+            Decimal(yield_annual.numerator), Decimal(yield_annual.denominator * freq)
+        )
+        base = ctx.add(Decimal("1"), r_dec)
+        total_dirty = Decimal("0")
+        for idx, (u_start, u_end, p_date) in enumerate(periods):
+            if p_date <= settlement:
+                continue
+            if conv == DayCountConvention.ACT_ACT_ICMA:
+                # Regular full nominal coupon period inside test vectors -> frac = 1 / freq
+                c_frac = Fraction(1, freq)
+                tau_frac = Fraction((u_end - settlement).days, freq * (u_end - u_start).days)
+                if idx > 0 and periods[idx - 1][0] <= settlement < periods[idx - 1][1]:
+                    cur_s, cur_e, _ = periods[idx - 1]
+                    tau_rem = Fraction((cur_e - settlement).days, freq * (cur_e - cur_s).days)
+                    future_idx = idx - (periods.index((cur_s, cur_e, _)))
+                    tau_frac = tau_rem + Fraction(future_idx, freq)
+            else:
+                c_frac = _indep_day_fraction(conv, u_start, u_end, freq)
+                tau_frac = _indep_day_fraction(conv, settlement, p_date, freq)
+            cf = Fraction(100) * coupon_rate * c_frac + (
+                Fraction(100) if idx == len(periods) - 1 else Fraction(0)
+            )
+            exp_frac = freq * tau_frac
+            exp_dec = ctx.divide(Decimal(exp_frac.numerator), Decimal(exp_frac.denominator))
+            df = ctx.power(base, ctx.minus(exp_dec))
+            cf_dec = ctx.divide(Decimal(cf.numerator), Decimal(cf.denominator))
+            total_dirty = ctx.add(total_dirty, ctx.multiply(cf_dec, df))
+        return total_dirty
+
+    cal = DEFAULT_CALENDAR_REGISTRY.get("WEEKEND_ONLY", "2026.1")
+    ctx500 = Context(prec=500, rounding=ROUND_HALF_EVEN)
+
+    # 1. Cross-check regular coupon schedule + multi-year ACT_360 / 30E_360_EURO / ACT_ACT_ISDA
+    for conv in (
+        DayCountConvention.ACT_360,
+        DayCountConvention.THIRTY_E_360_EURO,
+        DayCountConvention.ACT_ACT_ISDA,
+    ):
+        raw = deepcopy(valid_bullet_termsheet_dict)
+        raw["issue_date"] = "2024-01-15"
+        raw["accrual_start_date"] = "2024-01-15"
+        raw["first_coupon_date"] = None
+        raw["last_coupon_date"] = None
+        raw["maturity_date"] = "2026-01-15"  # crosses 2024 leap year!
+        raw["settlement"]["settlement_date"] = "2024-04-01"
+        raw["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+        raw["schedule"]["business_day_convention"] = "FOLLOWING"
+        raw["accrual_day_count"] = conv.value
+        raw["yield_convention"]["time_basis"] = conv.value
+        raw["yield_convention"]["discount_date_basis"] = "ADJUSTED_PAYMENT_DATE"
+        c = compile_term_sheet(raw).contract
+        s = compile_schedule(c, cal)
+        # Verify unadjusted anchors + weekend FOLLOWING adjustment independently
+        expected_u = [
+            date(2024, 1, 15),
+            date(2024, 7, 15),
+            date(2025, 1, 15),
+            date(2025, 7, 15),
+            date(2026, 1, 15),
+        ]
+        assert s.unadjusted_dates == tuple(expected_u)
+        for p, u0, u1 in zip(s.periods, expected_u[:-1], expected_u[1:], strict=True):
+            assert (p.accrual_start, p.accrual_end) == (u0, u1)
+            exp_pay = u1
+            while exp_pay.weekday() >= 5:
+                exp_pay += timedelta(days=1)
+            assert p.payment_date == exp_pay
+
+        periods = [(p.accrual_start, p.accrual_end, p.payment_date) for p in s.periods]
+        oracle_dirty = _indep_price(
+            periods=periods,
+            settlement=s.settlement_date,
+            conv=conv,
+            coupon_rate=Fraction("0.0725"),
+            freq=2,
+            yield_annual=Fraction("0.065"),
+        )
+        res = price_bond_from_yield(c, s, generate_cash_flows(c, s), "0.065")
+        assert ctx500.abs(ctx500.subtract(res.dirty_price_per_100, oracle_dirty)) <= Decimal(
+            "1e-44"
+        )
+
+    # 2. Independent ACT_ACT_ICMA regular bond verification (182d/184d semi-annual periods)
+    icma_raw = deepcopy(valid_bullet_termsheet_dict)
+    icma_raw["issue_date"] = "2025-01-15"
+    icma_raw["accrual_start_date"] = "2025-01-15"
+    icma_raw["first_coupon_date"] = None
+    icma_raw["last_coupon_date"] = None
+    icma_raw["maturity_date"] = "2027-01-15"
+    icma_raw["settlement"]["settlement_date"] = "2025-01-15"
+    icma_raw["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    icma_raw["schedule"]["business_day_convention"] = "UNADJUSTED"
+    icma_raw["accrual_day_count"] = DayCountConvention.ACT_ACT_ICMA.value
+    icma_raw["yield_convention"]["time_basis"] = DayCountConvention.ACT_ACT_ICMA.value
+    c_icma = compile_term_sheet(icma_raw).contract
+    s_icma = compile_schedule(c_icma, cal)
+    l_icma = generate_cash_flows(c_icma, s_icma)
+    res_icma = price_bond_from_yield(c_icma, s_icma, l_icma, "0.06")
+    oracle_icma = ctx500.divide(
+        Decimal(
+            _indep_closed_form_annuity_price(
+                coupon_rate=Fraction("0.0725"),
+                freq=2,
+                remaining_periods=4,
+                yield_annual=Fraction("0.06"),
+            ).numerator
+        ),
+        Decimal(
+            _indep_closed_form_annuity_price(
+                coupon_rate=Fraction("0.0725"),
+                freq=2,
+                remaining_periods=4,
+                yield_annual=Fraction("0.06"),
+            ).denominator
+        ),
+    )
+    assert ctx500.abs(ctx500.subtract(res_icma.dirty_price_per_100, oracle_icma)) <= Decimal(
+        "1e-44"
+    )

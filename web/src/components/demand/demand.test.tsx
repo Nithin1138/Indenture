@@ -78,11 +78,15 @@ describe("Phase 5 Demand Intelligence", () => {
 
     expect(screen.getByText("-2.499801")).toBeInTheDocument();
     expect(screen.getByText(/Synthetic Data Notice/i)).toBeInTheDocument();
-    expect(screen.getByRole("img")).toBeInTheDocument();
+    expect(screen.getByRole("graphics-document")).toBeInTheDocument();
 
-    // Accessible toggle switches chart -> tabular observations
+    // Editing manifest invalidates stale estimation output cleanly
     await user.click(screen.getByRole("tab", { name: /Data Table View/i }));
     expect(screen.getByText("OBS-1")).toBeInTheDocument();
+
+    const textarea = screen.getByLabelText(/ObservedDemandInput JSON Manifest/i);
+    await user.type(textarea, " ");
+    expect(screen.queryByText(/Estimation Output/i)).not.toBeInTheDocument();
   });
 
   it("separates Mode B order-book curve and clears auctions with discrete step function chart", async () => {

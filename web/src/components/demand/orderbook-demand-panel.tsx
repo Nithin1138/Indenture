@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Play, Sparkles } from "lucide-react";
 import {
-  analyzeOrderbookDemand,
+  analyzeOrderbookDemandRaw,
   fetchFixtureById,
   IndentureApiError,
 } from "@/lib/api-client";
@@ -144,38 +144,106 @@ export function OrderBookDemandPanel() {
   const [error, setError] = React.useState<IndentureApiError | null>(null);
   const [result, setResult] = React.useState<OrderBookDemandResponse | null>(null);
 
+  const sampleReqSeqRef = React.useRef(0);
+  const runReqSeqRef = React.useRef(0);
+  const sampleAbortRef = React.useRef<AbortController | null>(null);
+  const runAbortRef = React.useRef<AbortController | null>(null);
+
+  const invalidateSampleRequests = React.useCallback(() => {
+    sampleReqSeqRef.current += 1;
+    sampleAbortRef.current?.abort();
+    sampleAbortRef.current = null;
+    setLoadingSample(false);
+  }, []);
+
+  const invalidateRunRequests = React.useCallback(() => {
+    runReqSeqRef.current += 1;
+    runAbortRef.current?.abort();
+    runAbortRef.current = null;
+    setRunning(false);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      sampleAbortRef.current?.abort();
+      runAbortRef.current?.abort();
+    };
+  }, []);
+
+  const parsedInstrumentId = React.useMemo(() => {
+    try {
+      const obj = JSON.parse(termsheetJson) as Record<string, unknown>;
+      return typeof obj?.instrument_id === "string" && obj.instrument_id.trim()
+        ? obj.instrument_id.trim()
+        : null;
+    } catch {
+      return null;
+    }
+  }, [termsheetJson]);
+
   async function handleLoadSample() {
+    invalidateSampleRequests();
+    invalidateRunRequests();
+    const reqId = ++sampleReqSeqRef.current;
+    const controller = new AbortController();
+    sampleAbortRef.current = controller;
+
     setLoadingSample(true);
     setError(null);
+    setResult(null);
     try {
       const [bondFix, bookFix] = await Promise.all([
-        fetchFixtureById("bond_regular_usd_5y"),
-        fetchFixtureById("demand_orderbook_sample"),
+        fetchFixtureById("bond_regular_usd_5y", controller.signal),
+        fetchFixtureById("demand_orderbook_sample", controller.signal),
       ]);
+      if (reqId !== sampleReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setTermsheetJson(JSON.stringify(bondFix.payload, null, 2));
       setOrderbookJson(JSON.stringify(bookFix.payload, null, 2));
       setAsOf("2026-03-10T10:30:00+00:00");
-      setResult(null);
     } catch (err) {
+      if (reqId !== sampleReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) setError(err);
     } finally {
-      setLoadingSample(false);
+      if (reqId === sampleReqSeqRef.current) {
+        setLoadingSample(false);
+      }
     }
   }
 
   async function handleRunOrderbook() {
+    invalidateRunRequests();
+    const reqId = ++runReqSeqRef.current;
+    const controller = new AbortController();
+    runAbortRef.current = controller;
+
     setRunning(true);
     setError(null);
+    setResult(null);
     try {
-      const termsheet = JSON.parse(termsheetJson) as Record<string, unknown>;
-      const orderbook = JSON.parse(orderbookJson) as Record<string, unknown>;
-      const res = await analyzeOrderbookDemand({
-        termsheet,
-        orderbook,
-        as_of: asOf.trim() ? asOf.trim() : null,
-      });
+      const termsheet = JSON.parse(termsheetJson);
+      const orderbook = JSON.parse(orderbookJson);
+      if (!termsheet || typeof termsheet !== "object" || Array.isArray(termsheet)) {
+        throw new Error("TermSheetInput must be a JSON object.");
+      }
+      if (!orderbook || typeof orderbook !== "object" || Array.isArray(orderbook)) {
+        throw new Error("OrderBookDemandInput must be a JSON object.");
+      }
+      const rawBody = `{"termsheet":${termsheetJson.trim()},"orderbook":${orderbookJson.trim()},"as_of":${
+        asOf.trim() ? JSON.stringify(asOf.trim()) : "null"
+      }}`;
+      const res = await analyzeOrderbookDemandRaw(rawBody, controller.signal);
+      if (reqId !== runReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setResult(res);
     } catch (err) {
+      if (reqId !== runReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) {
         setError(err);
       } else {
@@ -191,7 +259,9 @@ export function OrderBookDemandPanel() {
         );
       }
     } finally {
-      setRunning(false);
+      if (reqId === runReqSeqRef.current) {
+        setRunning(false);
+      }
     }
   }
 
@@ -280,8 +350,9 @@ export function OrderBookDemandPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle>Mode B · Order-Book-Implied Curve &amp; Auction Clearing</CardTitle>
               <StatusBadge
-                value={result?.data_provenance ?? "SYNTHETIC_EXPERIMENT"}
+                value={result ? result.data_provenance : "NOT_RUN"}
                 label={result?.data_provenance ?? "EXPLICIT PROVENANCE REQUIRED"}
+                tone={result ? undefined : "neutral"}
               />
             </div>
             <CardDescription>
@@ -309,19 +380,33 @@ export function OrderBookDemandPanel() {
                 rows={12}
                 spellCheck={false}
                 value={orderbookJson}
-                onChange={(e) => setOrderbookJson(e.target.value)}
+                onChange={(e) => {
+                  invalidateSampleRequests();
+                  invalidateRunRequests();
+                  setOrderbookJson(e.target.value);
+                  setResult(null);
+                  setError(null);
+                }}
                 className="w-full rounded-[6px] border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 text-xs leading-5 tabular-nums-mono text-[var(--text-primary)]"
               />
             </div>
 
             <div className="space-y-4">
-              <TechnicalDisclosure title="Bound Bond TermSheet JSON (FIXTURE-USD-5Y-REG)">
+              <TechnicalDisclosure
+                title={`Bound Bond TermSheet JSON (${parsedInstrumentId ?? "Unparsed"})`}
+              >
                 <textarea
                   aria-label="Bound Bond TermSheet JSON"
                   rows={10}
                   spellCheck={false}
                   value={termsheetJson}
-                  onChange={(e) => setTermsheetJson(e.target.value)}
+                  onChange={(e) => {
+                    invalidateSampleRequests();
+                    invalidateRunRequests();
+                    setTermsheetJson(e.target.value);
+                    setResult(null);
+                    setError(null);
+                  }}
                   className="w-full rounded-[6px] border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 text-xs leading-5 tabular-nums-mono text-[var(--text-primary)]"
                 />
               </TechnicalDisclosure>
@@ -331,7 +416,12 @@ export function OrderBookDemandPanel() {
                 placeholder="2026-03-10T10:30:00+00:00"
                 helperText="Orders outside [valid_from, valid_until] at as_of are filtered cleanly."
                 value={asOf}
-                onChange={(e) => setAsOf(e.target.value)}
+                onChange={(e) => {
+                  invalidateRunRequests();
+                  setAsOf(e.target.value);
+                  setResult(null);
+                  setError(null);
+                }}
                 monospace
               />
               <div className="flex justify-end">

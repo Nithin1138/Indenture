@@ -140,6 +140,11 @@ class StrictJsonGuardMiddleware:
         else:
             try:
                 parsed_dict = validate_strict_json_object_bytes(raw_bytes, max_bytes=self.max_bytes)
+                wire_bytes = json.dumps(
+                    normalize_json_decimals_for_wire(parsed_dict),
+                    ensure_ascii=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
             except ValueError:
                 err_resp = JSONResponse(
                     status_code=413,
@@ -165,14 +170,26 @@ class StrictJsonGuardMiddleware:
                 )
                 await err_resp(scope, receive, send_with_security_headers)
                 return
+            except RecursionError:
+                err_resp = JSONResponse(
+                    status_code=400,
+                    content=format_error_response_payload(
+                        [
+                            ErrorDetail(
+                                code=ErrorCode.INPUT_FILE_ERROR,
+                                field_path="<body_json>",
+                                message="JSON nesting exceeds safe recursion depth.",
+                                remediation="Flatten nested JSON structures before submitting.",
+                            )
+                        ],
+                        category="INPUT_ERROR",
+                    ),
+                )
+                await err_resp(scope, receive, send_with_security_headers)
+                return
 
             state = scope.setdefault("state", {})
             state["strict_json_dict"] = parsed_dict
-            wire_bytes = json.dumps(
-                normalize_json_decimals_for_wire(parsed_dict),
-                ensure_ascii=True,
-                separators=(",", ":"),
-            ).encode("utf-8")
 
         replayed = False
 
@@ -201,6 +218,9 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
     )
 
+    # Register StrictJsonGuardMiddleware first so CORSMiddleware runs outermost
+    # and attaches CORS headers even on 400/413 early rejections.
+    fastapi_app.add_middleware(StrictJsonGuardMiddleware, max_bytes=MAX_HTTP_REQUEST_BYTES)
     fastapi_app.add_middleware(
         CORSMiddleware,
         allow_origins=get_cors_origins(),
@@ -208,7 +228,6 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
-    fastapi_app.add_middleware(StrictJsonGuardMiddleware, max_bytes=MAX_HTTP_REQUEST_BYTES)
 
     @fastapi_app.exception_handler(HttpBatchLimitExceededError)
     async def handle_batch_limit_error(

@@ -139,8 +139,9 @@ def calculate_risk_metrics(
         p_up = ev_up.dirty_price_per_100
         diff_down_up = ctx.subtract(p_down, p_up)
 
-        dv01_per_100 = ctx.divide(diff_down_up, Decimal("2"))
-        dv01_down_per_100 = ctx.subtract(p_down, dirty_p)
+        scale_1bp = ctx.divide(Decimal("0.0001"), bump_dec)
+        dv01_per_100 = ctx.multiply(ctx.divide(diff_down_up, Decimal("2")), scale_1bp)
+        dv01_down_per_100 = ctx.multiply(ctx.subtract(p_down, dirty_p), scale_1bp)
         dv01_contractual = ctx.multiply(
             dv01_per_100,
             ctx.divide(contract.face_value_per_unit, Decimal("100")),

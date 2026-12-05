@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import decimal
+import hashlib
 import multiprocessing
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -277,6 +278,26 @@ def _execute_serialized_item(work: _SerializedWorkItem) -> _SerializedWorkResult
             receipt_dict=None,
             errors=tuple(detail.to_dict() for detail in exc.details),
         )
+    except Exception as exc:
+        return _SerializedWorkResult(
+            input_index=work.input_index,
+            item_id=work.item_id,
+            status="FAILED",
+            instrument_id=None,
+            dirty_price_str=None,
+            clean_price_str=None,
+            accrued_interest_str=None,
+            receipt_calculation_hash=None,
+            receipt_dict=None,
+            errors=(
+                ErrorDetail(
+                    code=ErrorCode.INVALID_INPUT_TYPE,
+                    field_path=f"items[{work.input_index}]",
+                    message=f"Isolated worker valuation failure ({type(exc).__name__}).",
+                    remediation="Inspect the isolated item payload and conventions.",
+                ).to_dict(),
+            ),
+        )
 
 
 def _deserialize_result(raw: _SerializedWorkResult) -> BatchItemResult:
@@ -388,11 +409,11 @@ def iter_batch_chunk_valuations(
     workers: int = DEFAULT_MAX_WORKERS,
     parallel_threshold: int = DEFAULT_PARALLEL_THRESHOLD,
 ) -> Iterator[tuple[BatchExecutionMode, int, tuple[BatchItemResult, ...]]]:
-    """Stream deterministic batch valuations chunk-by-chunk with O(chunk_size) worker memory."""
+    """Stream deterministic batch valuations with O(chunk_size) worker RAM and O(N) ID hashes."""
     _validate_batch_controls(execution_mode, workers, parallel_threshold)
 
     chunk_iter = iter(chunks)
-    seen_ids: set[str] = set()
+    seen_id_hashes: set[bytes] = set()
     offset = 0
 
     def _validated_nonempty(
@@ -414,7 +435,8 @@ def iter_batch_chunk_valuations(
                 ]
             )
         for idx, item in enumerate(raw_chunk):
-            if item.item_id in seen_ids:
+            id_digest = hashlib.sha256(item.item_id.encode("utf-8")).digest()
+            if id_digest in seen_id_hashes:
                 raise IndentureError(
                     [
                         ErrorDetail(
@@ -425,7 +447,7 @@ def iter_batch_chunk_valuations(
                         )
                     ]
                 )
-            seen_ids.add(item.item_id)
+            seen_id_hashes.add(id_digest)
         return raw_chunk
 
     first_chunk: Sequence[BatchItemSpec | InvalidBatchManifestItem] | None = None
@@ -523,17 +545,33 @@ def run_batch_valuations(
             ]
         )
     _validate_batch_controls(execution_mode, workers, parallel_threshold)
-    chunk_size = (
-        max(DEFAULT_STREAM_CHUNK_SIZE, len(items))
-        if len(items) <= MAX_BATCH_ITEMS
-        else MAX_BATCH_ITEMS + 1
-    )
+    if len(items) > MAX_BATCH_ITEMS:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INPUT_FILE_ERROR,
+                    field_path="items",
+                    message=(f"Batch length ({len(items)}) exceeds bound ({MAX_BATCH_ITEMS})."),
+                    remediation=f"Submit <= {MAX_BATCH_ITEMS} items per batch.",
+                )
+            ]
+        )
+    if execution_mode == BatchExecutionMode.AUTO:
+        resolved_mode = (
+            BatchExecutionMode.PROCESS_POOL
+            if len(items) >= parallel_threshold and workers > 1
+            else BatchExecutionMode.SEQUENTIAL
+        )
+    else:
+        resolved_mode = execution_mode
+
+    chunk_size = DEFAULT_STREAM_CHUNK_SIZE
     mode_used = BatchExecutionMode.SEQUENTIAL
     effective_workers = 1
     collected: list[BatchItemResult] = []
     for chunk_mode, chunk_workers, chunk_items in iter_batch_chunk_valuations(
         (items[i : i + chunk_size] for i in range(0, len(items), chunk_size)),
-        execution_mode=execution_mode,
+        execution_mode=resolved_mode,
         workers=workers,
         parallel_threshold=parallel_threshold,
     ):

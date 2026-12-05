@@ -166,7 +166,7 @@ export function MarketSnapshotForm({
 
         <TechnicalDisclosure
           title="Explicit Trust-Gate Staleness & Outlier Policy"
-          subtitle="Policy tags & age thresholds (warn vs reject)"
+          subtitle="Policy tags, synthetic provenance, age thresholds & value bounds"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <TextInput
@@ -175,6 +175,16 @@ export function MarketSnapshotForm({
               required
               value={market.policy_id}
               onChange={(e) => setField("policy_id", e.target.value)}
+              error={fieldErrors["policy.policy_id"]}
+              monospace
+            />
+            <TextInput
+              id="field-policy.policy_version"
+              label="Policy Version"
+              required
+              value={market.policy_version}
+              onChange={(e) => setField("policy_version", e.target.value)}
+              error={fieldErrors["policy.policy_version"]}
               monospace
             />
             <TextInput
@@ -183,6 +193,7 @@ export function MarketSnapshotForm({
               required
               value={market.warn_max_age_seconds}
               onChange={(e) => setField("warn_max_age_seconds", e.target.value)}
+              error={fieldErrors[`policy.rules_by_type.${market.data_type}.warn_max_age_seconds`] || fieldErrors["policy.warn_max_age_seconds"]}
               monospace
             />
             <TextInput
@@ -191,7 +202,43 @@ export function MarketSnapshotForm({
               required
               value={market.reject_max_age_seconds}
               onChange={(e) => setField("reject_max_age_seconds", e.target.value)}
+              error={fieldErrors[`policy.rules_by_type.${market.data_type}.reject_max_age_seconds`] || fieldErrors["policy.reject_max_age_seconds"]}
               monospace
+            />
+            <DecimalInput
+              id="field-policy.warn_min_value"
+              label="Warn Min Value (Optional)"
+              value={market.warn_min_value}
+              onChange={(e) => setField("warn_min_value", e.target.value)}
+              error={fieldErrors[`policy.rules_by_type.${market.data_type}.warn_min_value`]}
+            />
+            <DecimalInput
+              id="field-policy.warn_max_value"
+              label="Warn Max Value (Optional)"
+              value={market.warn_max_value}
+              onChange={(e) => setField("warn_max_value", e.target.value)}
+              error={fieldErrors[`policy.rules_by_type.${market.data_type}.warn_max_value`]}
+            />
+            <DecimalInput
+              id="field-policy.reject_min_value"
+              label="Reject Min Value (Optional)"
+              value={market.reject_min_value}
+              onChange={(e) => setField("reject_min_value", e.target.value)}
+              error={fieldErrors[`policy.rules_by_type.${market.data_type}.reject_min_value`]}
+            />
+            <DecimalInput
+              id="field-policy.reject_max_value"
+              label="Reject Max Value (Optional)"
+              value={market.reject_max_value}
+              onChange={(e) => setField("reject_max_value", e.target.value)}
+              error={fieldErrors[`policy.rules_by_type.${market.data_type}.reject_max_value`]}
+            />
+            <DecimalInput
+              id="field-policy.max_abs_deviation_from_peer_median"
+              label="Max Peer Deviation (Optional)"
+              value={market.max_abs_deviation_from_peer_median}
+              onChange={(e) => setField("max_abs_deviation_from_peer_median", e.target.value)}
+              error={fieldErrors[`policy.rules_by_type.${market.data_type}.max_abs_deviation_from_peer_median`]}
             />
             <CheckboxField
               id="field-policy.allow_warn_outcomes"
@@ -199,6 +246,13 @@ export function MarketSnapshotForm({
               description="Permit valuation with explicit WARN badge before reject threshold."
               checked={market.allow_warn_outcomes}
               onChange={(e) => setField("allow_warn_outcomes", e.target.checked)}
+            />
+            <CheckboxField
+              id="field-market.is_synthetic"
+              label="Synthetic / Non-Live Quote"
+              description="Mark quote provenance as synthetic test/evaluation data."
+              checked={market.is_synthetic}
+              onChange={(e) => setField("is_synthetic", e.target.checked)}
             />
           </div>
         </TechnicalDisclosure>
@@ -217,7 +271,7 @@ export function MarketSnapshotForm({
               disabled={!isYieldQuote}
               description={
                 isYieldQuote
-                  ? "Forward YIELD -> Price precision escalation across [50, 80, 128, 256] digits."
+                  ? "Forward YIELD -> Price precision escalation across [50, 80, 120, 180, 256] digits."
                   : "Disabled: ARSC certifies only forward nominal periodic YIELD quotes, not inverse price/DF solving."
               }
               checked={isYieldQuote && includeArsc}

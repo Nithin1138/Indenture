@@ -74,6 +74,9 @@ test-api:
 bench:
 	$(UV) run --locked --no-editable indenture benchmark --profile standard --out-dir experiments/output
 
+bench-100k:
+	$(UV) run --locked --no-editable indenture benchmark --profile standard --include-100k --workers 4 --out-dir experiments/output
+
 test:
 	$(UV) run --locked --no-editable pytest -m "not external" --cov=indenture --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=junit.xml
 

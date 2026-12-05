@@ -69,6 +69,25 @@ export default function BondPricingWorkspacePage() {
   const validationAbortRef = React.useRef<AbortController | null>(null);
   const valuationAbortRef = React.useRef<AbortController | null>(null);
 
+  const sampleBondReqSeqRef = React.useRef(0);
+  const sampleMarketReqSeqRef = React.useRef(0);
+  const sampleBondAbortRef = React.useRef<AbortController | null>(null);
+  const sampleMarketAbortRef = React.useRef<AbortController | null>(null);
+
+  const invalidateSampleBondRequests = React.useCallback(() => {
+    sampleBondReqSeqRef.current += 1;
+    sampleBondAbortRef.current?.abort();
+    sampleBondAbortRef.current = null;
+    setLoadingSampleBond(false);
+  }, []);
+
+  const invalidateSampleMarketRequests = React.useCallback(() => {
+    sampleMarketReqSeqRef.current += 1;
+    sampleMarketAbortRef.current?.abort();
+    sampleMarketAbortRef.current = null;
+    setLoadingSampleMarket(false);
+  }, []);
+
   const invalidateValidationRequests = React.useCallback(() => {
     validationReqSeqRef.current += 1;
     validationAbortRef.current?.abort();
@@ -85,65 +104,101 @@ export default function BondPricingWorkspacePage() {
 
   React.useEffect(() => {
     return () => {
+      sampleBondAbortRef.current?.abort();
+      sampleMarketAbortRef.current?.abort();
       validationAbortRef.current?.abort();
       valuationAbortRef.current?.abort();
     };
   }, []);
 
   function focusFieldByPath(fieldPath: string) {
-    const normalized = fieldPath.replace(/^termsheet\./, "");
-    const el =
-      document.getElementById(`field-${normalized}`) ??
-      document.getElementById(`field-${fieldPath}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.focus();
-    }
+    window.requestAnimationFrame(() => {
+      const normalized = fieldPath.replace(/^termsheet\./, "");
+      const el =
+        document.getElementById(`field-${normalized}`) ??
+        document.getElementById(`field-${fieldPath}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+      }
+    });
   }
 
   async function handleLoadSampleBond() {
+    invalidateSampleBondRequests();
     invalidateValidationRequests();
     invalidateValuationRequests();
+    const reqId = ++sampleBondReqSeqRef.current;
+    const controller = new AbortController();
+    sampleBondAbortRef.current = controller;
+
     setLoadingSampleBond(true);
     setApiError(null);
     setFieldErrors({});
     setValidationResult(null);
     setValuationResult(null);
     try {
-      const fix = await fetchFixtureById("bond_regular_usd_5y");
+      const fix = await fetchFixtureById("bond_regular_usd_5y", controller.signal);
+      if (reqId !== sampleBondReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setContractForm(mapTermsheetJsonToForm(fix.payload));
     } catch (err) {
+      if (reqId !== sampleBondReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setApiError(
         err instanceof IndentureApiError
           ? err
           : new IndentureApiError("Failed to load sample bond fixture.", 0, "NETWORK_ERROR", [])
       );
     } finally {
-      setLoadingSampleBond(false);
+      if (reqId === sampleBondReqSeqRef.current) {
+        setLoadingSampleBond(false);
+      }
     }
   }
 
   async function handleLoadSampleMarket() {
+    invalidateSampleMarketRequests();
     invalidateValuationRequests();
+    const reqId = ++sampleMarketReqSeqRef.current;
+    const controller = new AbortController();
+    sampleMarketAbortRef.current = controller;
+
     setLoadingSampleMarket(true);
     setApiError(null);
     setFieldErrors({});
     setValuationResult(null);
     try {
       const [mktFix, polFix] = await Promise.all([
-        fetchFixtureById("market_regular_usd_yield"),
-        fetchFixtureById("policy_explicit_market"),
+        fetchFixtureById("market_regular_usd_yield", controller.signal),
+        fetchFixtureById("policy_explicit_market", controller.signal),
       ]);
-      setMarketForm(mapMarketPolicyJsonToForm(mktFix.payload, polFix.payload));
+      if (reqId !== sampleMarketReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
+      setMarketForm(
+        mapMarketPolicyJsonToForm(
+          mktFix.payload,
+          polFix.payload,
+          "2026-03-10T10:30:00+00:00"
+        )
+      );
       setIncludeArsc(true);
     } catch (err) {
+      if (reqId !== sampleMarketReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setApiError(
         err instanceof IndentureApiError
           ? err
           : new IndentureApiError("Failed to load sample market fixture.", 0, "NETWORK_ERROR", [])
       );
     } finally {
-      setLoadingSampleMarket(false);
+      if (reqId === sampleMarketReqSeqRef.current) {
+        setLoadingSampleMarket(false);
+      }
     }
   }
 
@@ -219,6 +274,7 @@ export default function BondPricingWorkspacePage() {
         convention_fingerprint: res.convention_fingerprint,
         canonical_contract: res.canonical_contract,
         provenance: null,
+        warnings: res.warnings,
         errors: [],
       });
       try {
@@ -256,6 +312,8 @@ export default function BondPricingWorkspacePage() {
   }
 
   function handleConfirmReset() {
+    invalidateSampleBondRequests();
+    invalidateSampleMarketRequests();
     invalidateValidationRequests();
     invalidateValuationRequests();
     setContractForm(EMPTY_CONTRACT_FORM);
@@ -295,6 +353,7 @@ export default function BondPricingWorkspacePage() {
       <ContractForm
         form={contractForm}
         onChange={(updater) => {
+          invalidateSampleBondRequests();
           invalidateValidationRequests();
           invalidateValuationRequests();
           setContractForm(updater);
@@ -318,6 +377,7 @@ export default function BondPricingWorkspacePage() {
       <MarketSnapshotForm
         market={marketForm}
         onChange={(updater) => {
+          invalidateSampleMarketRequests();
           invalidateValuationRequests();
           setMarketForm(updater);
           setValuationResult(null);

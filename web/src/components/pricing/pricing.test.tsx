@@ -4,7 +4,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import BondPricingWorkspacePage from "@/app/workspace/pricing/page";
-import { EMPTY_CONTRACT_FORM, EMPTY_MARKET_FORM } from "./pricing-models";
+import { buildTermSheetPayload, EMPTY_CONTRACT_FORM, EMPTY_MARKET_FORM } from "./pricing-models";
 import { ValuationResults } from "./valuation-results";
 import type { PriceValuationResponse } from "@/lib/api-types";
 
@@ -215,7 +215,7 @@ const SAMPLE_VALUATION_RESPONSE: PriceValuationResponse = {
     resolved_precision: 50,
     quote_tick: "0.0001",
     quote_rounding_mode: "ROUND_HALF_EVEN",
-    precision_ladder: [50, 80, 128, 256],
+    precision_ladder: [50, 80, 120, 180, 256],
     dirty_interval: { lower: "101.701285", upper: "101.701286" },
     clean_interval: { lower: "100.861008", upper: "100.861009" },
     accrued_interval: { lower: "0.840277", upper: "0.840278" },
@@ -355,7 +355,7 @@ describe("Phase 4 & Phase A Bond Pricing Workflow", () => {
     vi.stubGlobal("fetch", createPricingFetchMock());
     await setupCalculatedSample(user);
 
-    expect(screen.getByText("101.701285")).toBeInTheDocument();
+    expect(screen.getAllByText("101.701285").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("STABLE")).toBeInTheDocument();
     expect(screen.getByText(/Step 5D · Cash-Flow Explorer \(1 scheduled events\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Step 5G · Canonical Evidence Receipt/i)).toBeInTheDocument();
@@ -552,5 +552,23 @@ describe("Phase 4 & Phase A Bond Pricing Workflow", () => {
       vi.restoreAllMocks();
       document.body.innerHTML = "";
     }
+  });
+
+  it("emits no silent defaults from empty contract form and renders precision advisories", () => {
+    const emptyPayload = buildTermSheetPayload(EMPTY_CONTRACT_FORM);
+    expect((emptyPayload.yield_convention as Record<string, unknown>).method).toBe("");
+    expect((emptyPayload.quote as Record<string, unknown>).basis).toBe("");
+
+    render(
+      <TooltipProvider>
+        <ValuationResults
+          result={{
+            ...SAMPLE_VALUATION_RESPONSE,
+            warnings: ["ARSC precision 120 differs from policy prec 50"],
+          }}
+        />
+      </TooltipProvider>
+    );
+    expect(screen.getByText("ARSC precision 120 differs from policy prec 50")).toBeInTheDocument();
   });
 });

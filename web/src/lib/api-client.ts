@@ -43,6 +43,18 @@ function getApiBaseUrl(): string {
   return "";
 }
 
+export async function requestRawJson<T>(
+  path: string,
+  rawBody: string,
+  signal?: AbortSignal
+): Promise<T> {
+  return requestJson<T>(path, {
+    method: "POST",
+    body: rawBody,
+    signal,
+  });
+}
+
 async function requestJson<T>(
   path: string,
   init?: RequestInit & { signal?: AbortSignal }
@@ -233,6 +245,41 @@ export async function runBatchValuations(
     body: JSON.stringify(payload),
     signal,
   });
+}
+
+export async function verifyReceiptDigestRaw(
+  rawBody: string,
+  signal?: AbortSignal
+): Promise<ReceiptVerificationResponse> {
+  return requestRawJson<ReceiptVerificationResponse>("/api/v1/receipts/verify", rawBody, signal);
+}
+
+export async function replayReceiptFullRaw(
+  rawBody: string,
+  signal?: AbortSignal
+): Promise<ReceiptVerificationResponse> {
+  return requestRawJson<ReceiptVerificationResponse>("/api/v1/receipts/replay", rawBody, signal);
+}
+
+export async function estimateObservedDemandRaw(
+  rawBody: string,
+  signal?: AbortSignal
+): Promise<ObservedDemandResponse> {
+  return requestRawJson<ObservedDemandResponse>("/api/v1/demand/observed", rawBody, signal);
+}
+
+export async function analyzeOrderbookDemandRaw(
+  rawBody: string,
+  signal?: AbortSignal
+): Promise<OrderBookDemandResponse> {
+  return requestRawJson<OrderBookDemandResponse>("/api/v1/demand/orderbook", rawBody, signal);
+}
+
+export async function runBatchValuationsRaw(
+  rawBody: string,
+  signal?: AbortSignal
+): Promise<BatchExecutionResponse> {
+  return requestRawJson<BatchExecutionResponse>("/api/v1/valuations/batch", rawBody, signal);
 }
 
 export async function runResearchSuite(

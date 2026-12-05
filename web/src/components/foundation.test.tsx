@@ -130,7 +130,7 @@ describe("Foundation UI primitives & Overview Workspace", () => {
               market_quote_units: ["DECIMAL_ANNUAL_YIELD"],
               demand_estimation_modes: ["OBSERVED_PRICE_QUANTITY", "ORDERBOOK_IMPLIED"],
               data_provenance_values: ["EMPIRICAL", "SYNTHETIC_EXPERIMENT"],
-              arsc_precision_ladder: [50, 80, 128, 256],
+              arsc_precision_ladder: [50, 80, 120, 180, 256],
               default_parallel_threshold: 250,
               max_http_request_bytes: 5242880,
               max_http_batch_items: 1000,

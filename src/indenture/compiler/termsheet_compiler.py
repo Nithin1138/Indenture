@@ -326,6 +326,19 @@ def _collect_semantic_errors(parsed: TermSheetInput) -> list[ErrorDetail]:
                 value_preview=parsed.accrual_start_date.isoformat(),
             )
         )
+    elif (parsed.maturity_date - parsed.accrual_start_date).days > 73_050:
+        errors.append(
+            ErrorDetail(
+                code=ErrorCode.INVALID_DATE_ORDER,
+                field_path="maturity_date",
+                message=(
+                    "Bond tenor exceeds 200-year maximum supported bound "
+                    "(73,050 days / 2,400 monthly periods)."
+                ),
+                remediation="Supply a maturity_date within 200 years of accrual_start_date.",
+                value_preview=parsed.maturity_date.isoformat(),
+            )
+        )
     if parsed.issue_date > parsed.maturity_date:
         errors.append(
             ErrorDetail(

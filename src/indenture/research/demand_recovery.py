@@ -2,22 +2,28 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from indenture.cashflows import generate_cash_flows
 from indenture.compiler import compile_term_sheet
 from indenture.conventions import DEFAULT_CALENDAR_REGISTRY
 from indenture.demand import (
+    InvestorOrder,
+    OrderBookDemandManifest,
     compute_stepwise_arc_elasticity,
     estimate_log_log_elasticity,
-    generate_concentrated_stress_order_book,
-    generate_heterogeneous_order_book,
     generate_isoelastic_observed_demand,
     generate_yield_exponential_demand,
     transform_yield_elasticity_to_price,
 )
 from indenture.demand.orderbook import build_orderbook_demand_curve
-from indenture.domain.enums import DataProvenance, DemandEstimationMode, PriceBasis
+from indenture.domain.enums import (
+    DataProvenance,
+    DemandEstimationMode,
+    OrderLimitType,
+    PriceBasis,
+)
 from indenture.numerics import DEFAULT_DECIMAL_POLICY, DecimalPolicy, build_decimal_context
 from indenture.pricing import price_bond_from_yield
 from indenture.research.corpus import DEVELOPMENT_SEED, build_development_scenarios
@@ -170,51 +176,83 @@ def run_demand_recovery_study(
         )
     )
 
-    # Regime 2 (stress_level=2): Concentrated whale-vs-retail vs heterogeneous order book
-    het_book = generate_heterogeneous_order_book(
-        contract=contract,
-        seed=DEVELOPMENT_SEED + 104,
-        num_competitive_orders=40,
-        base_yield=spec.baseline_yield,
-        spread_bps_max=150,
-        policy=policy,
+    # Regime 2 (stress_level=2): Discretized sparse/whale book vs isoelastic curve Q = A*P^-2.50
+    base_ts = datetime(2026, 12, 4, 10, 0, 0, tzinfo=UTC)
+    known_a = Decimal("100000000")
+    ln_a = ctx.ln(known_a)
+
+    def _iso_q(p_level: Decimal) -> Decimal:
+        return ctx.exp(ctx.add(ln_a, ctx.multiply(true_eps, ctx.ln(p_level))))
+
+    # Discretize D(P) at [97.0, 98.5, 99.0, 105.0] so whale size concentrates inside (98, 99)
+    # while leaving (99, 104) bare, distorting step-arc elasticity vs exact D(P) slope (-2.50).
+    conc_orders = (
+        InvestorOrder(
+            order_id="ORD-DISC-TAIL",
+            instrument_id=contract.instrument_id,
+            quantity=ctx.subtract(_iso_q(Decimal("97.0")), _iso_q(Decimal("98.5"))),
+            quantity_unit="FACE_AMOUNT",
+            limit_type=OrderLimitType.MAXIMUM_PRICE,
+            limit_value=Decimal("97.00"),
+            valid_from=base_ts,
+            valid_until=base_ts + timedelta(hours=2),
+            source_type="SYNTHETIC_STRESS_WHALE",
+            is_non_competitive=False,
+            decimal_policy=policy,
+        ),
+        InvestorOrder(
+            order_id="ORD-DISC-WHALE",
+            instrument_id=contract.instrument_id,
+            quantity=ctx.subtract(_iso_q(Decimal("98.5")), _iso_q(Decimal("105.0"))),
+            quantity_unit="FACE_AMOUNT",
+            limit_type=OrderLimitType.MAXIMUM_PRICE,
+            limit_value=Decimal("98.50"),
+            valid_from=base_ts,
+            valid_until=base_ts + timedelta(hours=2),
+            source_type="SYNTHETIC_STRESS_WHALE",
+            is_non_competitive=False,
+            decimal_policy=policy,
+        ),
+        InvestorOrder(
+            order_id="ORD-DISC-FLOOR",
+            instrument_id=contract.instrument_id,
+            quantity=_iso_q(Decimal("105.0")),
+            quantity_unit="FACE_AMOUNT",
+            limit_type=OrderLimitType.MAXIMUM_PRICE,
+            limit_value=Decimal("105.00"),
+            valid_from=base_ts,
+            valid_until=base_ts + timedelta(hours=2),
+            source_type="SYNTHETIC_STRESS_RETAIL",
+            is_non_competitive=False,
+            decimal_policy=policy,
+        ),
     )
-    if het_book.orderbook_manifest is None:
-        raise RuntimeError("Heterogeneous book generator missing orderbook_manifest")
-    het_curve = build_orderbook_demand_curve(
-        contract, sched, ledger, het_book.orderbook_manifest, policy=policy
+    stress_manifest = OrderBookDemandManifest(
+        schema_version="1.0",
+        instrument_id=contract.instrument_id,
+        estimation_mode=DemandEstimationMode.ORDERBOOK_IMPLIED,
+        data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT,
+        price_basis=PriceBasis.DIRTY_PRICE,
+        quantity_unit="FACE_AMOUNT",
+        orders=conc_orders,
+        auction=None,
     )
-    stress_book = generate_concentrated_stress_order_book(
-        contract=contract,
-        seed=DEVELOPMENT_SEED + 105,
-        whale_yield=ctx.subtract(spec.baseline_yield, Decimal("0.0050")),
-        whale_lots=500,
-        num_retail_orders=8,
-        retail_yield_step_bps=35,
-        policy=policy,
-    )
-    if stress_book.orderbook_manifest is None:
-        raise RuntimeError("Concentrated stress book generator missing orderbook_manifest")
     stress_curve = build_orderbook_demand_curve(
-        contract, sched, ledger, stress_book.orderbook_manifest, policy=policy
-    )
-    het_mid_arc = compute_stepwise_arc_elasticity(
-        het_curve, Decimal("98"), Decimal("104"), policy=policy
+        contract, sched, ledger, stress_manifest, policy=policy
     )
     stress_mid_arc = compute_stepwise_arc_elasticity(
         stress_curve, Decimal("98"), Decimal("104"), policy=policy
     )
-    # Deviation caused by whale cliff concentration over smooth heterogeneous demand slope
     conc_distortion = ctx.divide(
-        ctx.abs(ctx.subtract(stress_mid_arc.signed_elasticity, het_mid_arc.signed_elasticity)),
-        max(Decimal("0.01"), ctx.abs(het_mid_arc.signed_elasticity)),
+        ctx.abs(ctx.subtract(stress_mid_arc.signed_elasticity, true_eps)),
+        ctx.abs(true_eps),
     )
     records.append(
         DemandRecoveryRecord(
             regime_id="concentrated_whale_stress_book",
             estimation_mode=DemandEstimationMode.ORDERBOOK_IMPLIED.value,
             data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT.value,
-            true_elasticity=het_mid_arc.signed_elasticity,
+            true_elasticity=true_eps,
             estimated_elasticity=stress_mid_arc.signed_elasticity,
             abs_relative_error=conc_distortion,
             stress_level=2,
@@ -223,8 +261,8 @@ def run_demand_recovery_study(
 
     clean_max_err = max(r.abs_relative_error for r in records if r.stress_level == 0)
     stress_max_err = max(r.abs_relative_error for r in records if r.stress_level >= 1)
-    monotonic_deg = clean_err < noisy_err and clean_max_err < stress_max_err
-    h4_falsified = clean_err > Decimal("0.05") or not monotonic_deg
+    monotonic_deg = clean_max_err < noisy_err and clean_max_err < stress_max_err
+    h4_falsified = clean_max_err > Decimal("0.05") or not monotonic_deg
 
     return DemandRecoveryStudyResult(
         records=tuple(records),

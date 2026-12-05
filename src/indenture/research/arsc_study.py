@@ -17,7 +17,8 @@ from indenture.pricing import (
     compare_arsc_against_references,
 )
 from indenture.pricing.yield_pricer import price_bond_from_yield
-from indenture.research.corpus import build_development_scenarios
+from indenture.research.corpus import build_development_scenarios, build_held_out_scenarios
+from indenture.research.ground_truth import independent_analytic_dirty_price_per_100
 from indenture.research.models import ArscScenarioRecord, ArscStudyResult, HypothesisVerdict
 from indenture.schedule import compile_schedule
 
@@ -74,7 +75,7 @@ def run_arsc_study(
     reference_precision: int = 600,
 ) -> ArscStudyResult:
     """Evaluate ARSC soundness, early exit, boundary detection, and runtime vs fixed prec."""
-    base_specs = build_development_scenarios()
+    base_specs = (*build_development_scenarios(), *build_held_out_scenarios())
     ctx_stat = build_decimal_context(DEFAULT_DECIMAL_POLICY)
     records: list[ArscScenarioRecord] = []
 
@@ -130,21 +131,37 @@ def run_arsc_study(
             fixed_precisions=(28, 50, 100),
             reference_precision=reference_precision,
         )
+        oracle_dirty = independent_analytic_dirty_price_per_100(contract, y_dec)
+        encloses_oracle = True
+        if oracle_dirty is not None and comp.arsc_certificate.dirty_interval is not None:
+            encloses_oracle = comp.arsc_certificate.dirty_interval.contains(oracle_dirty)
 
-        # Measure runtime comparison cleanly inside same process
-        t0 = time.perf_counter_ns()
+        # Warmup + 5-repeat median runtime comparison inside same process
         _ = certify_forward_price_stability(
             contract, sched, ledger, y_dec, precision_ladder=DEFAULT_ARSC_PRECISION_LADDER
         )
-        arsc_ns = max(1, time.perf_counter_ns() - t0)
-
-        t1 = time.perf_counter_ns()
         _ = price_bond_from_yield(contract, sched, ledger, y_dec, policy=p50_policy)
-        f50_ns = max(1, time.perf_counter_ns() - t1)
-
-        t2 = time.perf_counter_ns()
         _ = price_bond_from_yield(contract, sched, ledger, y_dec, policy=p256_policy)
-        f256_ns = max(1, time.perf_counter_ns() - t2)
+        arsc_runs: list[int] = []
+        f50_runs: list[int] = []
+        f256_runs: list[int] = []
+        for _idx in range(5):
+            t0 = time.perf_counter_ns()
+            _ = certify_forward_price_stability(
+                contract, sched, ledger, y_dec, precision_ladder=DEFAULT_ARSC_PRECISION_LADDER
+            )
+            arsc_runs.append(max(1, time.perf_counter_ns() - t0))
+
+            t1 = time.perf_counter_ns()
+            _ = price_bond_from_yield(contract, sched, ledger, y_dec, policy=p50_policy)
+            f50_runs.append(max(1, time.perf_counter_ns() - t1))
+
+            t2 = time.perf_counter_ns()
+            _ = price_bond_from_yield(contract, sched, ledger, y_dec, policy=p256_policy)
+            f256_runs.append(max(1, time.perf_counter_ns() - t2))
+        arsc_ns = sorted(arsc_runs)[2]
+        f50_ns = sorted(f50_runs)[2]
+        f256_ns = sorted(f256_runs)[2]
 
         cert = comp.arsc_certificate
         clean_width = cert.clean_interval.width if cert.clean_interval is not None else None
@@ -157,7 +174,7 @@ def run_arsc_study(
                 yield_annual=y_dec,
                 arsc_status=cert.status.value,
                 resolved_precision=cert.resolved_precision,
-                encloses_600_digit_reference=comp.zero_under_enclosures,
+                encloses_600_digit_reference=bool(comp.zero_under_enclosures and encloses_oracle),
                 prec28_rounded_matches_ref=runs_by_p[28].matches_reference_rounded_dirty,
                 prec50_rounded_matches_ref=runs_by_p[50].matches_reference_rounded_dirty,
                 prec100_rounded_matches_ref=runs_by_p[100].matches_reference_rounded_dirty,

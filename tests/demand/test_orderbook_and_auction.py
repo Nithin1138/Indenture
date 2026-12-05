@@ -711,3 +711,51 @@ def test_demand_edge_guards_unit_scaled_auction_sublot_clearing_and_isolation(
             }
         )
     assert exc_sc_nc.value.details[0].code == ErrorCode.INVALID_INPUT_TYPE
+
+    # 7. Exact fractional 1/3 lot scaling (CONTRACTUAL_UNITS -> FACE_AMOUNT, face=3)
+    third_raw = deepcopy(valid_bullet_termsheet_dict)
+    third_raw["face_value_per_unit"] = "3"
+    third_raw["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    c_third = compile_term_sheet(third_raw).contract
+    s_third = compile_schedule(c_third, DEFAULT_CALENDAR_REGISTRY.get("WEEKEND_ONLY", "2026.1"))
+    l_third = generate_cash_flows(c_third, s_third)
+    manifest_third = OrderBookDemandManifest(
+        schema_version="1.0",
+        instrument_id=c_third.instrument_id,
+        estimation_mode=DemandEstimationMode.ORDERBOOK_IMPLIED,
+        data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT,
+        price_basis=PriceBasis.DIRTY_PRICE,
+        quantity_unit="CONTRACTUAL_UNITS",
+        orders=(
+            InvestorOrder(
+                order_id="ORD-THIRD",
+                instrument_id=c_third.instrument_id,
+                quantity=Decimal("30"),
+                quantity_unit="FACE_AMOUNT",
+                limit_type=OrderLimitType.MAXIMUM_PRICE,
+                limit_value=Decimal("105"),
+                valid_from=_BASE_TS,
+                valid_until=_BASE_TS + timedelta(hours=2),
+                source_type="SYNTHETIC",
+            ),
+        ),
+        auction=AuctionConfig(
+            supply_quantity=Decimal("10"),
+            auction_method=AuctionMethod.UNIFORM_PRICE,
+            tie_breaking=TieBreakingRule.PRO_RATA,
+            non_competitive_allocation=NonCompetitiveAllocationMode.CAPPED_PRO_RATA,
+            non_competitive_cap=Decimal("5"),
+            lot_size=Decimal("5"),
+        ),
+    )
+    auc_third = clear_order_book_auction(
+        c_third,
+        s_third,
+        l_third,
+        manifest_third,
+        as_of=_BASE_TS + timedelta(minutes=30),
+        unit_conversion_factors={"FACE_AMOUNT": "1", "CONTRACTUAL_UNITS": "3"},
+    )
+    assert auc_third.total_allocated == Decimal("10")
+    assert auc_third.allocations[0].allocated_quantity == Decimal("10")
+    assert auc_third.allocations[0].unfilled_quantity == Decimal("0")

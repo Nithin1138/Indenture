@@ -15,11 +15,14 @@ import {
   BDC_OPTIONS,
   CALENDAR_OPTIONS,
   DAY_COUNT_OPTIONS,
+  DISCOUNT_DATE_BASIS_OPTIONS,
   FREQUENCY_OPTIONS,
   GENERATION_DIRECTION_OPTIONS,
   INSTRUMENT_TYPE_OPTIONS,
+  QUOTE_BASIS_OPTIONS,
   ROUNDING_MODE_OPTIONS,
   STUB_RULE_OPTIONS,
+  YIELD_METHOD_OPTIONS,
   type ContractFormState,
 } from "./pricing-models";
 
@@ -212,13 +215,15 @@ export function ContractForm({
               onChange={(e) => setField("accrual_day_count", e.target.value)}
               error={fieldErrors["accrual_day_count"]}
             />
-            <TextInput
-              id="field-yield_method"
+            <Select
+              id="field-yield_convention.method"
               label="Yield Compounding Method"
-              disabled
-              value={form.yield_method || "NOMINAL_PERIODIC"}
+              required
+              options={YIELD_METHOD_OPTIONS}
+              value={form.yield_method}
+              onChange={(e) => setField("yield_method", e.target.value)}
+              error={fieldErrors["yield_convention.method"]}
               helperText="Release 1 supports NOMINAL_PERIODIC only."
-              monospace
             />
             <Select
               id="field-yield_convention.compounding_frequency_per_year"
@@ -237,6 +242,15 @@ export function ContractForm({
               value={form.yield_time_basis}
               onChange={(e) => setField("yield_time_basis", e.target.value)}
               error={fieldErrors["yield_convention.time_basis"]}
+            />
+            <Select
+              id="field-yield_convention.discount_date_basis"
+              label="Discount Date Basis (Optional)"
+              options={DISCOUNT_DATE_BASIS_OPTIONS}
+              placeholder="Omit unless explicit override needed"
+              value={form.discount_date_basis}
+              onChange={(e) => setField("discount_date_basis", e.target.value)}
+              error={fieldErrors["yield_convention.discount_date_basis"]}
             />
           </div>
         </div>
@@ -307,7 +321,8 @@ export function ContractForm({
         <TechnicalDisclosure
           title="Advanced Schedule, Stub, Quote Rounding & Provenance"
           subtitle="Required explicit settings (expanded automatically if invalid)"
-          defaultOpen={advancedOpen}
+          open={advancedOpen}
+          onOpenChange={onAdvancedOpenChange}
         >
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -373,6 +388,33 @@ export function ContractForm({
                 value={form.calendar_id}
                 onChange={(e) => setField("calendar_id", e.target.value)}
                 error={fieldErrors["schedule.calendar_id"]}
+              />
+              <TextInput
+                id="field-schedule.calendar_version"
+                label="Calendar Version"
+                required
+                value={form.calendar_version}
+                onChange={(e) => setField("calendar_version", e.target.value)}
+                error={fieldErrors["schedule.calendar_version"]}
+                monospace
+              />
+              <TextInput
+                id="field-schedule.holidays"
+                label="Explicit Holiday Dates (Optional CSV)"
+                placeholder="2026-01-26, 2026-08-15"
+                value={form.holidays}
+                onChange={(e) => setField("holidays", e.target.value)}
+                error={fieldErrors["schedule.holidays"]}
+                monospace
+              />
+              <Select
+                id="field-quote.basis"
+                label="Quote Basis"
+                required
+                options={QUOTE_BASIS_OPTIONS}
+                value={form.quote_basis}
+                onChange={(e) => setField("quote_basis", e.target.value)}
+                error={fieldErrors["quote.basis"]}
               />
               <DecimalInput
                 id="field-quote.tick"
@@ -467,6 +509,13 @@ export function ContractForm({
                 {JSON.stringify(validationResult.canonical_contract, null, 2)}
               </pre>
             </TechnicalDisclosure>
+            {validationResult.warnings && validationResult.warnings.length > 0 && (
+              <div className="rounded-[6px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-3 text-xs text-[var(--status-warning-ink)] space-y-1">
+                {validationResult.warnings.map((w, i) => (
+                  <p key={i}>{w}</p>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </CardContent>

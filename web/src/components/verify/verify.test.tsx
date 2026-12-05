@@ -164,5 +164,9 @@ describe("Phase 6 Verification & Replay", () => {
     await waitFor(() => {
       expect(screen.getByText("UNSUPPORTED_VERSION")).toBeInTheDocument();
     });
+
+    // Editing trusted digest clears stale verification banner cleanly
+    await user.type(screen.getByLabelText(/Optional Independent Trusted Digest Anchor/i), "sha256:abc");
+    expect(screen.queryByText("UNSUPPORTED_VERSION")).not.toBeInTheDocument();
   });
 });

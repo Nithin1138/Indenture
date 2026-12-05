@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Play, Sparkles } from "lucide-react";
 import {
-  estimateObservedDemand,
+  estimateObservedDemandRaw,
   fetchFixtureById,
   IndentureApiError,
 } from "@/lib/api-client";
@@ -73,33 +73,88 @@ export function ObservedDemandPanel() {
   const [error, setError] = React.useState<IndentureApiError | null>(null);
   const [result, setResult] = React.useState<ObservedDemandResponse | null>(null);
 
+  const sampleReqSeqRef = React.useRef(0);
+  const runReqSeqRef = React.useRef(0);
+  const sampleAbortRef = React.useRef<AbortController | null>(null);
+  const runAbortRef = React.useRef<AbortController | null>(null);
+
+  const invalidateSampleRequests = React.useCallback(() => {
+    sampleReqSeqRef.current += 1;
+    sampleAbortRef.current?.abort();
+    sampleAbortRef.current = null;
+    setLoadingSample(false);
+  }, []);
+
+  const invalidateRunRequests = React.useCallback(() => {
+    runReqSeqRef.current += 1;
+    runAbortRef.current?.abort();
+    runAbortRef.current = null;
+    setRunning(false);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      sampleAbortRef.current?.abort();
+      runAbortRef.current?.abort();
+    };
+  }, []);
+
   async function handleLoadSample() {
+    invalidateSampleRequests();
+    invalidateRunRequests();
+    const reqId = ++sampleReqSeqRef.current;
+    const controller = new AbortController();
+    sampleAbortRef.current = controller;
+
     setLoadingSample(true);
     setError(null);
+    setResult(null);
     try {
-      const fix = await fetchFixtureById("demand_observed_sample");
+      const fix = await fetchFixtureById("demand_observed_sample", controller.signal);
+      if (reqId !== sampleReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setManifestJson(JSON.stringify(fix.payload, null, 2));
-      setResult(null);
     } catch (err) {
+      if (reqId !== sampleReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) setError(err);
     } finally {
-      setLoadingSample(false);
+      if (reqId === sampleReqSeqRef.current) {
+        setLoadingSample(false);
+      }
     }
   }
 
   async function handleRunEstimation() {
+    invalidateRunRequests();
+    const reqId = ++runReqSeqRef.current;
+    const controller = new AbortController();
+    runAbortRef.current = controller;
+
     setRunning(true);
     setError(null);
+    setResult(null);
     try {
-      const parsed = JSON.parse(manifestJson) as Record<string, unknown>;
-      const res = await estimateObservedDemand({
-        demand: parsed,
-        aggregation_mode: aggregationMode,
-        exclude_non_positive: excludeNonPositive,
-        allow_mixed_observation_types: allowMixedTypes,
-      });
+      const parsed = JSON.parse(manifestJson);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("ObservedDemandInput manifest must be a JSON object.");
+      }
+      const rawBody = `{"demand":${manifestJson.trim()},"aggregation_mode":${JSON.stringify(
+        aggregationMode
+      )},"exclude_non_positive":${Boolean(excludeNonPositive)},"allow_mixed_observation_types":${Boolean(
+        allowMixedTypes
+      )}}`;
+      const res = await estimateObservedDemandRaw(rawBody, controller.signal);
+      if (reqId !== runReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setResult(res);
     } catch (err) {
+      if (reqId !== runReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) {
         setError(err);
       } else {
@@ -115,7 +170,9 @@ export function ObservedDemandPanel() {
         );
       }
     } finally {
-      setRunning(false);
+      if (reqId === runReqSeqRef.current) {
+        setRunning(false);
+      }
     }
   }
 
@@ -127,8 +184,9 @@ export function ObservedDemandPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle>Mode A · Observed Price/Quantity Elasticity</CardTitle>
               <StatusBadge
-                value={result?.data_provenance ?? "SYNTHETIC_EXPERIMENT"}
+                value={result ? result.data_provenance : "NOT_RUN"}
                 label={result?.data_provenance ?? "EXPLICIT PROVENANCE REQUIRED"}
+                tone={result ? undefined : "neutral"}
               />
             </div>
             <CardDescription>
@@ -160,7 +218,13 @@ export function ObservedDemandPanel() {
               rows={11}
               spellCheck={false}
               value={manifestJson}
-              onChange={(e) => setManifestJson(e.target.value)}
+              onChange={(e) => {
+                invalidateSampleRequests();
+                invalidateRunRequests();
+                setManifestJson(e.target.value);
+                setResult(null);
+                setError(null);
+              }}
               className="w-full rounded-[6px] border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 text-xs leading-5 tabular-nums-mono text-[var(--text-primary)]"
             />
           </div>
@@ -175,20 +239,35 @@ export function ObservedDemandPanel() {
                 { value: "MEAN_QUANTITY", label: "MEAN_QUANTITY" },
               ]}
               value={aggregationMode}
-              onChange={(e) => setAggregationMode(e.target.value)}
+              onChange={(e) => {
+                invalidateRunRequests();
+                setAggregationMode(e.target.value);
+                setResult(null);
+                setError(null);
+              }}
             />
             <div className="space-y-2 pb-1">
               <CheckboxField
                 id="obs-exclude-non-pos"
                 label="Exclude non-positive P/Q"
                 checked={excludeNonPositive}
-                onChange={(e) => setExcludeNonPositive(e.target.checked)}
+                onChange={(e) => {
+                  invalidateRunRequests();
+                  setExcludeNonPositive(e.target.checked);
+                  setResult(null);
+                  setError(null);
+                }}
               />
               <CheckboxField
                 id="obs-allow-mixed"
                 label="Allow mixed observation_type"
                 checked={allowMixedTypes}
-                onChange={(e) => setAllowMixedTypes(e.target.checked)}
+                onChange={(e) => {
+                  invalidateRunRequests();
+                  setAllowMixedTypes(e.target.checked);
+                  setResult(null);
+                  setError(null);
+                }}
               />
             </div>
             <div className="flex justify-end">

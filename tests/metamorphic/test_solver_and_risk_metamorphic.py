@@ -223,8 +223,10 @@ def test_yield_monotonicity_par_condition_scaling_and_precision_convergence(
 
     err_mod_prev = Decimal("1")
     err_conv_prev = Decimal("1")
+    r_ref = calculate_risk_metrics(c100, s100, l100, "0.065", bump_size="0.0001")
     for h in ("0.0001", "0.00001", "0.000001"):
         r_fd = calculate_risk_metrics(c100, s100, l100, "0.065", bump_size=h)
+        assert ctx50.abs(ctx50.subtract(r_fd.dv01_per_100, r_ref.dv01_per_100)) < Decimal("1e-5")
         err_mod = ctx50.abs(
             ctx50.subtract(r_fd.fd_modified_duration_years, r_fd.modified_duration_years)
         )

@@ -22,6 +22,7 @@ export interface ContractFormState {
   yield_method: string;
   compounding_frequency_per_year: string;
   yield_time_basis: string;
+  discount_date_basis: string;
   // Advanced Schedule, Stub, Quote & Provenance
   generation_direction: string;
   roll_convention: string;
@@ -30,6 +31,7 @@ export interface ContractFormState {
   business_day_convention: string;
   calendar_id: string;
   calendar_version: string;
+  holidays: string;
   quote_basis: string;
   quote_tick: string;
   quote_rounding_mode: string;
@@ -82,6 +84,7 @@ export const EMPTY_CONTRACT_FORM: ContractFormState = {
   yield_method: "",
   compounding_frequency_per_year: "",
   yield_time_basis: "",
+  discount_date_basis: "",
   generation_direction: "",
   roll_convention: "",
   end_of_month: false,
@@ -89,7 +92,8 @@ export const EMPTY_CONTRACT_FORM: ContractFormState = {
   business_day_convention: "",
   calendar_id: "",
   calendar_version: "2026.1",
-  quote_basis: "PER_100_FACE",
+  holidays: "",
+  quote_basis: "",
   quote_tick: "",
   quote_rounding_mode: "",
   term_sheet_source: "manual_workbench_entry",
@@ -165,6 +169,19 @@ export const CALENDAR_OPTIONS: SelectOption[] = [
   { value: "EXAMPLE_INR_CALENDAR", label: "EXAMPLE_INR_CALENDAR (Illustrative)" },
 ];
 
+export const YIELD_METHOD_OPTIONS: SelectOption[] = [
+  { value: "NOMINAL_PERIODIC", label: "NOMINAL_PERIODIC (Nominal Periodic)" },
+];
+
+export const DISCOUNT_DATE_BASIS_OPTIONS: SelectOption[] = [
+  { value: "ADJUSTED_PAYMENT_DATE", label: "ADJUSTED_PAYMENT_DATE (Adjusted Payment Date)" },
+  { value: "UNADJUSTED_ACCRUAL_DATE", label: "UNADJUSTED_ACCRUAL_DATE (Unadjusted Accrual Date)" },
+];
+
+export const QUOTE_BASIS_OPTIONS: SelectOption[] = [
+  { value: "PER_100_FACE", label: "PER_100_FACE (Price per 100 Face)" },
+];
+
 export const ROUNDING_MODE_OPTIONS: SelectOption[] = [
   { value: "ROUND_HALF_EVEN", label: "ROUND_HALF_EVEN (Banker's Rounding)" },
   { value: "ROUND_HALF_UP", label: "ROUND_HALF_UP" },
@@ -200,15 +217,45 @@ function nullIfBlank(val: string): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function intOrNull(val: string): number | null {
+function intOrRaw(val: string): number | string | null {
   const trimmed = val.trim();
   if (!trimmed) return null;
-  if (!/^\d+$/.test(trimmed)) return Number.NaN;
+  if (!/^-?\d+$/.test(trimmed)) return trimmed;
   return Number.parseInt(trimmed, 10);
+}
+
+function parseHolidaysList(val: string): string[] | undefined {
+  const items = val
+    .split(/[,\n]+/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return items.length > 0 ? items : undefined;
 }
 
 export function buildTermSheetPayload(state: ContractFormState): Record<string, unknown> {
   const isZero = state.instrument_type === "ZERO_COUPON";
+  const holidays = parseHolidaysList(state.holidays);
+  const discountDateBasis = nullIfBlank(state.discount_date_basis);
+  const schedule: Record<string, unknown> = {
+    generation_direction: state.generation_direction,
+    roll_convention: state.roll_convention.trim(),
+    end_of_month: state.end_of_month,
+    stub_rule: isZero ? "NONE" : state.stub_rule,
+    business_day_convention: state.business_day_convention,
+    calendar_id: state.calendar_id,
+    calendar_version: state.calendar_version.trim(),
+  };
+  if (holidays !== undefined) {
+    schedule.holidays = holidays;
+  }
+  const yieldConvention: Record<string, unknown> = {
+    method: state.yield_method.trim(),
+    compounding_frequency_per_year: intOrRaw(state.compounding_frequency_per_year),
+    time_basis: state.yield_time_basis,
+  };
+  if (discountDateBasis !== null) {
+    yieldConvention.discount_date_basis = discountDateBasis;
+  }
   return {
     schema_version: state.schema_version.trim(),
     instrument_id: state.instrument_id.trim(),
@@ -216,43 +263,38 @@ export function buildTermSheetPayload(state: ContractFormState): Record<string, 
     currency: state.currency.trim().toUpperCase(),
     face_value_per_unit: state.face_value_per_unit.trim(),
     coupon_rate: isZero ? "0" : state.coupon_rate.trim(),
-    coupon_frequency_per_year: isZero ? null : intOrNull(state.coupon_frequency_per_year),
+    coupon_frequency_per_year: isZero ? null : intOrRaw(state.coupon_frequency_per_year),
     issue_date: state.issue_date.trim(),
     accrual_start_date: state.accrual_start_date.trim(),
     first_coupon_date: isZero ? null : nullIfBlank(state.first_coupon_date),
     last_coupon_date: isZero ? null : nullIfBlank(state.last_coupon_date),
     maturity_date: state.maturity_date.trim(),
-    schedule: {
-      generation_direction: state.generation_direction,
-      roll_convention: state.roll_convention.trim(),
-      end_of_month: state.end_of_month,
-      stub_rule: isZero ? "NONE" : state.stub_rule,
-      business_day_convention: state.business_day_convention,
-      calendar_id: state.calendar_id,
-      calendar_version: state.calendar_version.trim(),
-    },
+    schedule,
     accrual_day_count: state.accrual_day_count,
     settlement:
       state.settlement_mode === "LAG"
         ? {
             trade_date: nullIfBlank(state.trade_date),
             settlement_date: null,
-            settlement_lag_business_days: intOrNull(state.settlement_lag_business_days),
+            settlement_lag_business_days: intOrRaw(state.settlement_lag_business_days),
             settlement_calendar_id: nullIfBlank(state.settlement_calendar_id),
           }
-        : {
-            trade_date: null,
-            settlement_date: nullIfBlank(state.settlement_date),
-            settlement_lag_business_days: null,
-            settlement_calendar_id: null,
-          },
-    yield_convention: {
-      method: state.yield_method || "NOMINAL_PERIODIC",
-      compounding_frequency_per_year: intOrNull(state.compounding_frequency_per_year),
-      time_basis: state.yield_time_basis,
-    },
+        : state.settlement_mode === "DIRECT"
+          ? {
+              trade_date: null,
+              settlement_date: nullIfBlank(state.settlement_date),
+              settlement_lag_business_days: null,
+              settlement_calendar_id: null,
+            }
+          : {
+              trade_date: null,
+              settlement_date: null,
+              settlement_lag_business_days: null,
+              settlement_calendar_id: null,
+            },
+    yield_convention: yieldConvention,
     quote: {
-      basis: state.quote_basis || "PER_100_FACE",
+      basis: state.quote_basis.trim(),
       tick: state.quote_tick.trim(),
       rounding_mode: state.quote_rounding_mode,
     },
@@ -271,10 +313,10 @@ export function buildMarketAndPolicyPayload(
   policy: Record<string, unknown>;
   as_of: string;
 } {
-  const dtype = market.data_type || "YIELD";
-  const unit = market.unit || defaultUnitForDataType(dtype);
-  const warnAge = intOrNull(market.warn_max_age_seconds) ?? 120;
-  const rejectAge = intOrNull(market.reject_max_age_seconds) ?? 600;
+  const dtype = market.data_type.trim();
+  const unit = market.unit.trim();
+  const warnAge = intOrRaw(market.warn_max_age_seconds);
+  const rejectAge = intOrRaw(market.reject_max_age_seconds);
 
   return {
     as_of: market.as_of.trim(),
@@ -307,7 +349,7 @@ export function buildMarketAndPolicyPayload(
         [dtype]: {
           warn_max_age_seconds: warnAge,
           reject_max_age_seconds: rejectAge,
-          allowed_units: [unit],
+          allowed_units: unit ? [unit] : [],
           warn_min_value: nullIfBlank(market.warn_min_value),
           warn_max_value: nullIfBlank(market.warn_max_value),
           reject_min_value: nullIfBlank(market.reject_min_value),
@@ -326,6 +368,12 @@ export function mapTermsheetJsonToForm(raw: Record<string, unknown>): ContractFo
   const quote = (raw.quote ?? {}) as Record<string, unknown>;
   const prov = (raw.provenance ?? {}) as Record<string, unknown>;
   const hasDirect = typeof settle.settlement_date === "string" && settle.settlement_date.length > 0;
+  const hasLag =
+    settle.settlement_lag_business_days != null ||
+    (typeof settle.trade_date === "string" && settle.trade_date.length > 0);
+  const holidaysList = Array.isArray(sched.holidays)
+    ? sched.holidays.map((item) => String(item)).join(", ")
+    : "";
 
   return {
     schema_version: String(raw.schema_version ?? "1.0"),
@@ -342,7 +390,7 @@ export function mapTermsheetJsonToForm(raw: Record<string, unknown>): ContractFo
     last_coupon_date: raw.last_coupon_date ? String(raw.last_coupon_date) : "",
     maturity_date: String(raw.maturity_date ?? ""),
     accrual_day_count: String(raw.accrual_day_count ?? ""),
-    settlement_mode: hasDirect ? "DIRECT" : "LAG",
+    settlement_mode: hasDirect ? "DIRECT" : hasLag ? "LAG" : "",
     settlement_date: settle.settlement_date ? String(settle.settlement_date) : "",
     trade_date: settle.trade_date ? String(settle.trade_date) : "",
     settlement_lag_business_days:
@@ -352,20 +400,22 @@ export function mapTermsheetJsonToForm(raw: Record<string, unknown>): ContractFo
     settlement_calendar_id: settle.settlement_calendar_id
       ? String(settle.settlement_calendar_id)
       : "",
-    yield_method: String(yconv.method ?? "NOMINAL_PERIODIC"),
+    yield_method: yconv.method ? String(yconv.method) : "",
     compounding_frequency_per_year:
       yconv.compounding_frequency_per_year != null
         ? String(yconv.compounding_frequency_per_year)
         : "",
     yield_time_basis: String(yconv.time_basis ?? ""),
+    discount_date_basis: yconv.discount_date_basis ? String(yconv.discount_date_basis) : "",
     generation_direction: String(sched.generation_direction ?? ""),
     roll_convention: String(sched.roll_convention ?? ""),
     end_of_month: Boolean(sched.end_of_month),
     stub_rule: String(sched.stub_rule ?? ""),
     business_day_convention: String(sched.business_day_convention ?? ""),
     calendar_id: String(sched.calendar_id ?? ""),
-    calendar_version: String(sched.calendar_version ?? "2026.1"),
-    quote_basis: String(quote.basis ?? "PER_100_FACE"),
+    calendar_version: String(sched.calendar_version ?? ""),
+    holidays: holidaysList,
+    quote_basis: quote.basis ? String(quote.basis) : "",
     quote_tick: String(quote.tick ?? ""),
     quote_rounding_mode: String(quote.rounding_mode ?? ""),
     term_sheet_source: String(prov.term_sheet_source ?? "manual_workbench_entry"),
@@ -375,29 +425,30 @@ export function mapTermsheetJsonToForm(raw: Record<string, unknown>): ContractFo
 
 export function mapMarketPolicyJsonToForm(
   mkt: Record<string, unknown>,
-  pol: Record<string, unknown>
+  pol: Record<string, unknown>,
+  fallbackAsOf = ""
 ): MarketFormState {
   const qm = (mkt.quality_metadata ?? {}) as Record<string, unknown>;
   const rulesByType = (pol.rules_by_type ?? {}) as Record<string, Record<string, unknown>>;
-  const dtype = String(mkt.data_type ?? "YIELD");
-  const rule = rulesByType[dtype] ?? {};
+  const dtype = mkt.data_type ? String(mkt.data_type) : "";
+  const rule = dtype ? (rulesByType[dtype] ?? {}) : {};
 
   return {
     snapshot_schema_version: String(mkt.snapshot_schema_version ?? "1.0"),
     snapshot_id: String(mkt.snapshot_id ?? ""),
     data_type: dtype,
     value: String(mkt.value ?? ""),
-    unit: String(mkt.unit ?? defaultUnitForDataType(dtype)),
+    unit: mkt.unit ? String(mkt.unit) : dtype ? defaultUnitForDataType(dtype) : "",
     observed_at: String(mkt.observed_at ?? ""),
     received_at: String(mkt.received_at ?? ""),
-    as_of: "2026-03-10T10:30:00+00:00",
+    as_of: String(mkt.as_of ?? pol.as_of ?? fallbackAsOf),
     source: String(mkt.source ?? ""),
-    is_synthetic: Boolean(qm.is_synthetic ?? true),
+    is_synthetic: qm.is_synthetic !== undefined ? Boolean(qm.is_synthetic) : true,
     policy_id: String(pol.policy_id ?? qm.quality_policy_id ?? ""),
-    policy_version: String(pol.policy_version ?? qm.quality_policy_version ?? "1.0"),
-    warn_max_age_seconds: rule.warn_max_age_seconds != null ? String(rule.warn_max_age_seconds) : "120",
+    policy_version: String(pol.policy_version ?? qm.quality_policy_version ?? ""),
+    warn_max_age_seconds: rule.warn_max_age_seconds != null ? String(rule.warn_max_age_seconds) : "",
     reject_max_age_seconds:
-      rule.reject_max_age_seconds != null ? String(rule.reject_max_age_seconds) : "600",
+      rule.reject_max_age_seconds != null ? String(rule.reject_max_age_seconds) : "",
     warn_min_value: rule.warn_min_value != null ? String(rule.warn_min_value) : "",
     warn_max_value: rule.warn_max_value != null ? String(rule.warn_max_value) : "",
     reject_min_value: rule.reject_min_value != null ? String(rule.reject_min_value) : "",

@@ -47,6 +47,7 @@
   --status-warning-border: #f5d08a;
 
   --status-error-ink: #b42331;
+  --status-error-solid: #b42331;
   --status-error-graphic: #c43d4b;
   --status-error-bg: #fef2f3;
   --status-error-border: #f6b8bf;
@@ -95,6 +96,7 @@
   --status-warning-border: #6b4715;
 
   --status-error-ink: #fda4af;
+  --status-error-solid: #b42331;
   --status-error-graphic: #fb7185;
   --status-error-bg: #2d1218;
   --status-error-border: #742838;

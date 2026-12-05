@@ -6,8 +6,8 @@ import {
   fetchFixtureById,
   IndentureApiError,
   priceValuation,
-  replayReceiptFull,
-  verifyReceiptDigest,
+  replayReceiptFullRaw,
+  verifyReceiptDigestRaw,
 } from "@/lib/api-client";
 import type { ReceiptVerificationResponse, StageComparisonDto } from "@/lib/api-types";
 import { downloadTextFile, truncateDigest } from "@/lib/utils";
@@ -57,15 +57,37 @@ export function VerifyWorkspace() {
   const [apiError, setApiError] = React.useState<IndentureApiError | null>(null);
   const [result, setResult] = React.useState<ReceiptVerificationResponse | null>(null);
 
+  const sampleReqSeqRef = React.useRef(0);
+  const verifyReqSeqRef = React.useRef(0);
+  const sampleAbortRef = React.useRef<AbortController | null>(null);
+  const verifyAbortRef = React.useRef<AbortController | null>(null);
+
+  const invalidateSampleRequests = React.useCallback(() => {
+    sampleReqSeqRef.current += 1;
+    sampleAbortRef.current?.abort();
+    sampleAbortRef.current = null;
+    setGeneratingSample(false);
+  }, []);
+
+  const invalidateVerifyRequests = React.useCallback(() => {
+    verifyReqSeqRef.current += 1;
+    verifyAbortRef.current?.abort();
+    verifyAbortRef.current = null;
+    setVerifyingMode(null);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      sampleAbortRef.current?.abort();
+      verifyAbortRef.current?.abort();
+    };
+  }, []);
+
   React.useEffect(() => {
     try {
       const pending = window.sessionStorage.getItem("indenture.pendingReplayReceipt");
       if (pending && pending.trim().length > 0) {
-        try {
-          setReceiptJson(JSON.stringify(JSON.parse(pending), null, 2));
-        } catch {
-          setReceiptJson(pending);
-        }
+        setReceiptJson(pending);
         setHandoffNotice(true);
       }
     } catch {
@@ -78,6 +100,8 @@ export function VerifyWorkspace() {
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    invalidateSampleRequests();
+    invalidateVerifyRequests();
     setApiError(null);
     setResult(null);
     setHandoffNotice(false);
@@ -99,46 +123,79 @@ export function VerifyWorkspace() {
   }
 
   async function handleGenerateSampleReceipt() {
+    invalidateSampleRequests();
+    invalidateVerifyRequests();
+    const reqId = ++sampleReqSeqRef.current;
+    const controller = new AbortController();
+    sampleAbortRef.current = controller;
+
     setGeneratingSample(true);
     setApiError(null);
     setResult(null);
     setHandoffNotice(false);
     try {
       const [bondFix, mktFix, polFix] = await Promise.all([
-        fetchFixtureById("bond_regular_usd_5y"),
-        fetchFixtureById("market_regular_usd_yield"),
-        fetchFixtureById("policy_explicit_market"),
+        fetchFixtureById("bond_regular_usd_5y", controller.signal),
+        fetchFixtureById("market_regular_usd_yield", controller.signal),
+        fetchFixtureById("policy_explicit_market", controller.signal),
       ]);
-      const val = await priceValuation({
-        termsheet: bondFix.payload,
-        market: mktFix.payload,
-        as_of: "2026-03-10T10:30:00+00:00",
-        policy: polFix.payload,
-        include_arsc: true,
-        include_risk: true,
-      });
-      setReceiptJson(JSON.stringify(val.receipt, null, 2));
+      const val = await priceValuation(
+        {
+          termsheet: bondFix.payload,
+          market: mktFix.payload,
+          as_of: "2026-03-10T10:30:00+00:00",
+          policy: polFix.payload,
+          include_arsc: true,
+          include_risk: true,
+        },
+        controller.signal
+      );
+      if (reqId !== sampleReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
+      setReceiptJson(val.receipt_canonical_json || JSON.stringify(val.receipt, null, 2));
       setTrustedDigest(val.receipt.calculation_hash);
     } catch (err) {
+      if (reqId !== sampleReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) setApiError(err);
     } finally {
-      setGeneratingSample(false);
+      if (reqId === sampleReqSeqRef.current) {
+        setGeneratingSample(false);
+      }
     }
   }
 
   async function runVerification(mode: "verify" | "replay") {
+    invalidateVerifyRequests();
+    const reqId = ++verifyReqSeqRef.current;
+    const controller = new AbortController();
+    verifyAbortRef.current = controller;
+
     setVerifyingMode(mode);
     setApiError(null);
+    setResult(null);
     try {
-      const parsedReceipt = JSON.parse(receiptJson) as Record<string, unknown>;
-      const payload = {
-        receipt: parsedReceipt,
-        trusted_digest: trustedDigest.trim() ? trustedDigest.trim() : null,
-      };
+      const parsedReceipt = JSON.parse(receiptJson);
+      if (!parsedReceipt || typeof parsedReceipt !== "object" || Array.isArray(parsedReceipt)) {
+        throw new Error("Receipt JSON must be a JSON object.");
+      }
+      const rawBody = `{"receipt":${receiptJson.trim()},"trusted_digest":${
+        trustedDigest.trim() ? JSON.stringify(trustedDigest.trim()) : "null"
+      }}`;
       const res =
-        mode === "verify" ? await verifyReceiptDigest(payload) : await replayReceiptFull(payload);
+        mode === "verify"
+          ? await verifyReceiptDigestRaw(rawBody, controller.signal)
+          : await replayReceiptFullRaw(rawBody, controller.signal);
+      if (reqId !== verifyReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setResult(res);
     } catch (err) {
+      if (reqId !== verifyReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) {
         setApiError(err);
       } else {
@@ -154,7 +211,9 @@ export function VerifyWorkspace() {
         );
       }
     } finally {
-      setVerifyingMode(null);
+      if (reqId === verifyReqSeqRef.current) {
+        setVerifyingMode(null);
+      }
     }
   }
 
@@ -274,7 +333,12 @@ export function VerifyWorkspace() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => setTrustedDigest(previewMeta.calculationHash ?? "")}
+                    onClick={() => {
+                      invalidateVerifyRequests();
+                      setResult(null);
+                      setApiError(null);
+                      setTrustedDigest(previewMeta.calculationHash ?? "");
+                    }}
                   >
                     Pin as Trusted Digest
                   </Button>
@@ -296,7 +360,13 @@ export function VerifyWorkspace() {
               spellCheck={false}
               placeholder='Paste a ValuationEvidenceReceipt JSON object {...}, or click "Generate Sample Receipt".'
               value={receiptJson}
-              onChange={(e) => setReceiptJson(e.target.value)}
+              onChange={(e) => {
+                invalidateSampleRequests();
+                invalidateVerifyRequests();
+                setReceiptJson(e.target.value);
+                setResult(null);
+                setApiError(null);
+              }}
               className="w-full rounded-[6px] border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 text-xs leading-5 tabular-nums-mono text-[var(--text-primary)]"
             />
           </div>
@@ -309,7 +379,12 @@ export function VerifyWorkspace() {
                 placeholder="sha256:<64 lowercase hex characters>"
                 helperText="Recommended when guarding against coordinated payload+hash tampering."
                 value={trustedDigest}
-                onChange={(e) => setTrustedDigest(e.target.value)}
+                onChange={(e) => {
+                  invalidateVerifyRequests();
+                  setTrustedDigest(e.target.value);
+                  setResult(null);
+                  setApiError(null);
+                }}
                 monospace
               />
             </div>

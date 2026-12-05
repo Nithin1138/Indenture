@@ -43,6 +43,8 @@ export interface TechnicalDisclosureProps {
   title: string;
   subtitle?: string;
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: React.ReactNode;
   className?: string;
 }
@@ -51,12 +53,19 @@ export function TechnicalDisclosure({
   title,
   subtitle,
   defaultOpen = false,
+  open,
+  onOpenChange,
   children,
   className,
 }: TechnicalDisclosureProps) {
   return (
     <details
-      open={defaultOpen}
+      open={open !== undefined ? open : defaultOpen ? true : undefined}
+      onToggle={(event) => {
+        if (onOpenChange) {
+          onOpenChange(event.currentTarget.open);
+        }
+      }}
       className={cn(
         "group rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-subtle)]",
         className

@@ -2,7 +2,7 @@
 
 **Product:** Indenture  
 **Scope:** System Invariants (`INV-01`–`INV-12`), Independent Differential Oracles, Adversarial Input Hygiene, and Controlled Defect Injection  
-**Status:** Active and offline-verified across 186 deterministic Python tests (`pytest -m "not external"`, `88.98%` coverage; plus 28 frontend Vitest tests and 4 Chromium Playwright E2E specs, `2026-12-05`)
+**Status:** Active and offline-verified (`pytest -m "not external"`, Vitest, and Chromium Playwright E2E)
 
 ---
 
@@ -29,13 +29,13 @@ Every named invariant defined in `docs/product/PRD.md` Section 14.2 maps directl
 
 ## 2. Independent Differential Verification (`make test-differential`)
 
-[`tests/differential/test_independent_reference.py`](../../tests/differential/test_independent_reference.py) implements two independent first-principles calculators without importing `conventions`, `schedule`, `cashflows`, or `pricing.kernel`:
+[`tests/differential/test_independent_reference.py`](../../tests/differential/test_independent_reference.py) implements independent first-principles calculators without importing `conventions`, `schedule`, `cashflows`, or `pricing.kernel`:
 
 1. **Exact Rational Closed-Form Geometric Annuity & Zero-Coupon Reference (`fractions.Fraction`):**
    - Evaluates exact closed-form geometric series $100 \left(\frac{c}{m}\frac{1-(1+y/m)^{-N}}{y/m} + (1+y/m)^{-N}\right)$ across `freq` in `{1, 2, 4, 12}` and yields `{-0.02, 0, 0.05, 0.0725, 0.14}`, verifying differential agreement within `1e-42` and strict inclusion inside `ArscCertificate` intervals.
    - Evaluates exact rational zero-coupon discounting `(1 + y/m)^{-m*tau}`.
-2. **Independent 500-Digit Mid-Period `ACT/365F` & Central-Difference Sensitivity Reference:**
-   - Computes period accruals via exact `Fraction(days, 365)` and adjusted payment-date discounting under an isolated `Context(prec=500)` Decimal context, verifying valuation agreement within `1e-44`, solver inversion of the quantized 500-digit oracle clean price (under explicit `1e-32` tolerances) within `1e-28`, modified-duration agreement within `1e-10`, and zero ARSC under-enclosures.
+2. **Independent 500-Digit Schedule & Multi-Convention Differential Reference (`ACT/365F`, `ACT/360`, `30E/360`, `ACT/ACT ISDA`, `ACT/ACT ICMA`):**
+   - Independently derives unadjusted coupon anchors, `FOLLOWING` weekend shifts, accrual fractions across leap boundaries, adjusted/unadjusted discounting under `Context(prec=500)`, solver inversion within `1e-28` (against quantized 500-digit oracle targets under explicit `1e-32` tolerances), modified-duration agreement within `1e-10`, and zero ARSC under-enclosures.
 
 ---
 
@@ -50,7 +50,7 @@ Every named invariant defined in `docs/product/PRD.md` Section 14.2 maps directl
 
 ## 4. Controlled Fault-Injection Matrix & Survivor Analysis (`make test-fault-injection`)
 
-[`tests/fault_injection/test_fault_injection_matrix.py`](../../tests/fault_injection/test_fault_injection_matrix.py) injects 14 controlled defects solely inside test-only wrapper/mutant probes (keeping production `src/indenture/` untouched):
+[`tests/fault_injection/test_fault_injection_matrix.py`](../../tests/fault_injection/test_fault_injection_matrix.py) evaluates 14 controlled defect-contract probes (test-only copies verifying what each assertion discriminates), while [`tests/fault_injection/test_real_mutation_suite.py`](../../tests/fault_injection/test_real_mutation_suite.py) executes **real in-memory source/monkeypatch mutations (`M-01`–`M-15`) against live `src/indenture/` modules** (including AST constant swaps in `ActualActualISDA`, day-count `31/31` and ICMA frequency rules, single-period `FORWARD` schedule compilation, `INV-04` clean/dirty reconciliation, Newton solver path, custom `bump_size` 1 bp DV01 normalization, interval outward rounding, ARSC component gates, replay trust-gate and hash checks, fractional `1/3` auction lot scaling, float rejection, duplicate batch ID hashes, and canonical JSON key ordering).
 
 | Defect ID | Subsystem | Injected Defect | Detected? |
 |---|---|---|---|
@@ -69,7 +69,7 @@ Every named invariant defined in `docs/product/PRD.md` Section 14.2 maps directl
 | `D-13` | Replay | Mutant verifier ignores `BLOCKED_ROUNDING_UNRESOLVED` (`INV-12` bypass on identical hashes) | Yes (`INV-12` replay block) |
 | `D-14` | Replay | Mutant verifier trusts untrusted receipt `algorithm_versions` header (`INV-10` bypass) | Yes (`UNSUPPORTED_VERSION` gate) |
 
-- **Observed Detection Rate:** `14 / 14` (`100%` killed on the catalog, `0` survivors).
+- **Observed Detection Rate:** `14 / 14` controlled defect-contract probes (`test_fault_injection_matrix.py`) plus `15 / 15` (`100%`) live `src/indenture/` AST/function mutants killed with `0` survivors (`test_real_mutation_suite.py`).
 - **Documented Naive-Check Survivor & Scope Boundaries:** `test_documented_mutant_survivors_under_naive_checks` explicitly demonstrates two methodological limits:
   1. Checking `ACT_ACT_ISDA` exclusively inside a non-leap year lets mutant `D-02` (`ACT_365F` substitution) survive because both yield `181/365` — leap-year and cross-year vectors are mandatory.
   2. Par-at-coupon (`clean == 100`) is bounded to regular periods matching compounding frequency; asserting it globally inside a short-stub period fails even on clean unmutated code.

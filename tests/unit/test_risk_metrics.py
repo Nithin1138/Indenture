@@ -121,3 +121,17 @@ def test_risk_metrics_validation_guards(
             c_zcb, s_zcb, l_zcb, "100", policy=DecimalPolicy(prec=10, emin=-2, emax=4)
         )
     assert exc_zero_p.value.details[0].code == ErrorCode.INVALID_PRICE_TARGET
+
+    # Custom bump_size normalizes dv01_per_100, dv01_down_per_100, and dv01_contractual to 1 bp
+    r_1bp = calculate_risk_metrics(bullet, sched, ledger, "0.0725", bump_size="0.0001")
+    r_2bp = calculate_risk_metrics(bullet, sched, ledger, "0.0725", bump_size="0.0002")
+    r_half_bp = calculate_risk_metrics(bullet, sched, ledger, "0.0725", bump_size="0.00005")
+    ctx50 = build_decimal_context()
+    assert ctx50.abs(ctx50.subtract(r_2bp.dv01_per_100, r_1bp.dv01_per_100)) < Decimal("1e-5")
+    assert ctx50.abs(ctx50.subtract(r_half_bp.dv01_per_100, r_1bp.dv01_per_100)) < Decimal("1e-5")
+    assert ctx50.abs(ctx50.subtract(r_2bp.dv01_contractual, r_1bp.dv01_contractual)) < Decimal(
+        "1e-4"
+    )
+    assert ctx50.abs(ctx50.subtract(r_2bp.dv01_down_per_100, r_1bp.dv01_down_per_100)) < Decimal(
+        "1e-3"
+    )

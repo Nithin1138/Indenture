@@ -222,6 +222,25 @@ def test_arsc_bond_certification_early_exit_escalation_and_unresolved(
     assert cert_esc.steps[1].step_stable
     assert cert_esc.certified_dirty_price_per_100 == Decimal("100.0001")
 
+    # 4. Dirty-stable but AI/clean straddling 0.00005 midpoint forces escalation -> UNRESOLVED
+    ai_straddle_raw = deepcopy(mid_raw)
+    ai_straddle_raw["coupon_frequency_per_year"] = 1
+    ai_straddle_raw["coupon_rate"] = "0.0000015"  # AI = 100 * 1.5e-6 * (1/3) = 0.00005 exact
+    ai_straddle_raw["accrual_start_date"] = "2025-01-01"
+    ai_straddle_raw["issue_date"] = "2025-01-01"
+    ai_straddle_raw["first_coupon_date"] = "2026-01-01"
+    ai_straddle_raw["maturity_date"] = "2026-01-01"
+    ai_straddle_raw["settlement"]["settlement_date"] = "2025-05-01"  # 120/360 = 1/3 repeating
+    ai_straddle_raw["yield_convention"]["compounding_frequency_per_year"] = 1
+    c_ai = compile_term_sheet(ai_straddle_raw).contract
+    s_ai = compile_schedule(c_ai, weekend_cal)
+    l_ai = generate_cash_flows(c_ai, s_ai)
+    cert_ai = certify_forward_price_stability(c_ai, s_ai, l_ai, "0.02")
+    assert cert_ai.status == ArscStatus.ROUNDING_UNRESOLVED
+    assert cert_ai.steps[0].dirty is not None and cert_ai.steps[0].dirty.is_stable
+    assert cert_ai.steps[0].accrued is not None and not cert_ai.steps[0].accrued.is_stable
+    assert cert_ai.unresolved_reason is not None and "accrued" in cert_ai.unresolved_reason
+
 
 @pytest.mark.numerical
 @given(
@@ -277,10 +296,32 @@ def test_arsc_extreme_tick_scaling_zcb_stubs_and_error_guards(
 
     # 2. Negative & mixed-sign interval arithmetic + exact 10^k transcendental guard
     neg_a = DecimalInterval(Decimal("-3.5"), Decimal("-1.25"))
+    pos_a = DecimalInterval(Decimal("1.5"), Decimal("3.5"))
     mix_b = DecimalInterval(Decimal("-2.0"), Decimal("4.0"))
+    mix_c = DecimalInterval(Decimal("-1.5"), Decimal("2.5"))
     prod_nm = interval_mul(neg_a, mix_b, prec=50)
     assert prod_nm.contains(Decimal("-3.5") * Decimal("4.0"))
     assert prod_nm.contains(Decimal("-3.5") * Decimal("-2.0"))
+    prod_pm = interval_mul(pos_a, mix_b, prec=50)
+    assert prod_pm.contains(Decimal("3.5") * Decimal("-2.0"))
+    assert prod_pm.contains(Decimal("3.5") * Decimal("4.0"))
+    prod_mm = interval_mul(mix_b, mix_c, prec=50)
+    assert prod_mm.contains(Decimal("4.0") * Decimal("-1.5"))
+    assert prod_mm.contains(Decimal("4.0") * Decimal("2.5"))
+    assert prod_mm.contains(Decimal("-2.0") * Decimal("-1.5"))
+
+    # Underflowing interval_exp preserves strict positive upper enclosure bound (never [0, 0])
+    under_flags: set[str] = set()
+    exp_under = interval_exp(
+        interval_from_decimal(Decimal("-1000"), prec=50),
+        prec=50,
+        emin=-100,
+        emax=100,
+        flag_sink=under_flags,
+    )
+    assert exp_under.lower == Decimal("0")
+    assert exp_under.upper > Decimal("0")
+    assert "Underflow" in under_flags
 
     div_neg = interval_div(mix_b, neg_a, prec=50)
     assert div_neg.contains(Decimal("4.0") / Decimal("-1.25"))
@@ -414,3 +455,73 @@ def test_arsc_fixed_vs_high_precision_reference_comparison(
     with pytest.raises(IndentureError) as exc_ref:
         compare_arsc_against_references(contract, sched, ledger, "0.0725", reference_precision=256)
     assert exc_ref.value.details[0].code == ErrorCode.INVALID_INPUT_TYPE
+
+    # ARSC higher-precision escalation disagreement emits non-silent precision_discrepancy_warning
+    from datetime import UTC, datetime, timedelta
+
+    from indenture.domain import MarketDataType, MarketQuoteUnit
+    from indenture.marketdata import (
+        DataTypeRulePolicy,
+        MarketObservation,
+        MarketQualityMetadata,
+        MarketQualityPolicy,
+        build_validated_snapshot,
+    )
+    from indenture.pricing.snapshot_valuation import value_bond_from_snapshot
+
+    mid_raw = deepcopy(valid_bullet_termsheet_dict)
+    mid_raw["coupon_rate"] = "0.000001"
+    mid_raw["accrual_start_date"] = "2025-01-01"
+    mid_raw["issue_date"] = "2025-01-01"
+    mid_raw["first_coupon_date"] = "2025-07-01"
+    mid_raw["maturity_date"] = "2025-07-01"
+    mid_raw["schedule"]["calendar_id"] = "WEEKEND_ONLY"
+    mid_raw["schedule"]["roll_convention"] = "DAY_01"
+    mid_raw["settlement"]["settlement_date"] = "2025-01-01"
+    mid_raw["accrual_day_count"] = DayCountConvention.THIRTY_360_US_NASD.value
+    mid_raw["yield_convention"]["time_basis"] = DayCountConvention.THIRTY_360_US_NASD.value
+    mid_raw["quote"]["tick"] = "0.0001"
+    mid_raw["quote"]["rounding_mode"] = RoundingMode.ROUND_HALF_UP.value
+    c_mid = compile_term_sheet(mid_raw).contract
+    s_mid = compile_schedule(c_mid, DEFAULT_CALENDAR_REGISTRY.get("WEEKEND_ONLY", "2026.1"))
+    l_mid = generate_cash_flows(c_mid, s_mid)
+    as_of = datetime(2025, 1, 1, 10, 30, tzinfo=UTC)
+    qp = MarketQualityPolicy(
+        policy_id="P_DISC",
+        policy_version="1.0",
+        instrument_profile="p",
+        rules_by_type={
+            MarketDataType.YIELD: DataTypeRulePolicy(
+                warn_max_age_seconds=120,
+                reject_max_age_seconds=600,
+                allowed_units=frozenset({MarketQuoteUnit.DECIMAL_ANNUAL_YIELD.value}),
+            )
+        },
+    )
+    obs = MarketObservation(
+        snapshot_schema_version="1.0",
+        snapshot_id="SNAP-PREC",
+        instrument_id=c_mid.instrument_id,
+        observed_at=as_of - timedelta(seconds=10),
+        received_at=as_of - timedelta(seconds=5),
+        data_type=MarketDataType.YIELD,
+        value=Decimal("0." + ("0" * 58) + "1"),
+        unit=MarketQuoteUnit.DECIMAL_ANNUAL_YIELD.value,
+        currency=c_mid.currency,
+        source="SYNTHETIC",
+        quality_metadata=MarketQualityMetadata(True, "P_DISC", "1.0"),
+    )
+    snap, _ = build_validated_snapshot(
+        c_mid, [obs], policy=qp, as_of=as_of, required_data_type=MarketDataType.YIELD
+    )
+    sv = value_bond_from_snapshot(
+        c_mid, s_mid, l_mid, snap, include_arsc=True, policy=DecimalPolicy(prec=50)
+    )
+    assert sv.arsc_certificate is not None and sv.arsc_certificate.resolved_precision == 80
+    assert sv.valuation.rounded_dirty_price_per_100 == Decimal("100.0001")
+    assert sv.arsc_certificate.certified_dirty_price_per_100 == Decimal("100.0000")
+    assert sv.precision_discrepancy_warning is not None
+    assert (
+        "prec=50" in sv.precision_discrepancy_warning
+        and "prec=80" in sv.precision_discrepancy_warning
+    )

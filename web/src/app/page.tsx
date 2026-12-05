@@ -220,10 +220,10 @@ export default function LandingPage() {
                   explicitly rejected.
                 </p>
                 <p>
-                  <strong>Negative demand findings:</strong> Under noisy narrow-range price series
-                  (±15% synthetic noise), log-log OLS elasticity breaks down (1.1493 relative error
-                  with sign inversion); concentrated whale-bid order books produce discrete step
-                  cliffs (1.4063 relative arc difference).
+                  <strong>Negative demand findings:</strong> Under narrow-range noisy price series
+                  (<code>isoelastic_noisy_narrow</code>), log-log OLS elasticity breaks down cleanly
+                  instead of masking weak identification; concentrated sparse whale order books
+                  produce discrete step cliffs that diverge from smooth demand assumptions.
                 </p>
               </div>
               <div className="pt-2 flex flex-wrap gap-3 text-xs font-semibold">

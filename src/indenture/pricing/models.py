@@ -172,6 +172,7 @@ class SnapshotBoundValuationResult:
     solve_result: YieldSolveResult | None
     trust_decisions: tuple[ObservationTrustDecision, ...]
     arsc_certificate: ArscCertificate | None
+    precision_discrepancy_warning: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

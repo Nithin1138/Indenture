@@ -1,4 +1,4 @@
-"""Controlled test-only defect injection and mutation-detection verification tests."""
+"""Controlled test-only defect-contract probe suite (see test_real_mutation_suite.py)."""
 
 from __future__ import annotations
 

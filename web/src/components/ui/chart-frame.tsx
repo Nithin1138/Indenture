@@ -131,12 +131,12 @@ export function ObservedDemandChart({
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent-primary)] inline-block" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent-primary-graphic)] inline-block" />
             Observations
           </span>
           {fittedPath && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 border-t-2 border-dashed border-[var(--accent-secondary)] inline-block" />
+              <span className="w-4 border-t-2 border-dashed border-[var(--accent-secondary-graphic)] inline-block" />
               OLS Fit (server params)
             </span>
           )}
@@ -157,7 +157,7 @@ export function ObservedDemandChart({
           <svg
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
             className="w-full h-auto max-h-[320px]"
-            role="img"
+            role="graphics-document"
             aria-label={caption}
           >
             {yTicks.map((yt, i) => (
@@ -266,6 +266,7 @@ export function ObservedDemandChart({
                   fill="var(--accent-primary-graphic)"
                   stroke="var(--bg-surface)"
                   strokeWidth={1.5}
+                  role="button"
                   tabIndex={0}
                   onMouseEnter={() => setHoveredId(pt.id)}
                   onMouseLeave={() => setHoveredId(null)}
@@ -375,7 +376,7 @@ export function OrderBookStepChart({
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 border-t-2 border-[var(--accent-primary)] inline-block" />
+            <span className="w-4 border-t-2 border-[var(--accent-primary-graphic)] inline-block" />
             Stepwise Cumulative Q(P) (non-differentiable)
           </span>
           {clearingNum !== null && Number.isFinite(clearingNum) && (
@@ -401,7 +402,7 @@ export function OrderBookStepChart({
           <svg
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
             className="w-full h-auto max-h-[320px]"
-            role="img"
+            role="graphics-document"
             aria-label={caption}
           >
             {yTicks.map((yt, i) => (
@@ -454,7 +455,7 @@ export function OrderBookStepChart({
               x2={SVG_W - PAD.right}
               y1={SVG_H - PAD.bottom}
               y2={SVG_H - PAD.bottom}
-              stroke="#8A94A6"
+              stroke="var(--border-control)"
               strokeWidth={1}
             />
             <line
@@ -462,7 +463,7 @@ export function OrderBookStepChart({
               x2={PAD.left}
               y1={PAD.top}
               y2={SVG_H - PAD.bottom}
-              stroke="#8A94A6"
+              stroke="var(--border-control)"
               strokeWidth={1}
             />
 
@@ -472,7 +473,7 @@ export function OrderBookStepChart({
               textAnchor="middle"
               fontSize="11"
               fontWeight="600"
-              fill="#172033"
+              fill="var(--text-primary)"
             >
               {priceLabel}
             </text>
@@ -482,7 +483,7 @@ export function OrderBookStepChart({
               textAnchor="middle"
               fontSize="11"
               fontWeight="600"
-              fill="#172033"
+              fill="var(--text-primary)"
               transform={`rotate(-90 16 ${PAD.top + PLOT_H / 2})`}
             >
               {quantityLabel}
@@ -511,6 +512,7 @@ export function OrderBookStepChart({
                 fill="var(--accent-primary-graphic)"
                 stroke="var(--bg-surface)"
                 strokeWidth={1.5}
+                role="button"
                 tabIndex={0}
                 onMouseEnter={() => setHoveredIdx(st.idx)}
                 onMouseLeave={() => setHoveredIdx(null)}

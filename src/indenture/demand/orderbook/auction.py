@@ -146,6 +146,16 @@ def clear_order_book_auction(
             "SUPPLY_FLOORED_TO_LOT_SIZE: Auction supply rounded down to integer lot_size multiples."
         )
 
+    exact_qty_by_id: dict[str, Fraction] = {}
+    for orig_order in coerced.orders:
+        exact_qty_by_id[orig_order.order_id] = Fraction(
+            orig_order.quantity
+        ) * resolve_quantity_scale_factor(
+            orig_order.quantity_unit,
+            curve.quantity_unit,
+            unit_conversion_factors,
+        )
+
     active_nc: list[MappedInvestorOrder] = []
     active_comp: list[MappedInvestorOrder] = []
     seen_order_ids: set[str] = set()
@@ -165,7 +175,7 @@ def clear_order_book_auction(
         seen_order_ids.add(m_order.order_id)
         if not m_order.is_active:
             continue
-        if Fraction(m_order.quantity) % lot_exact != 0:
+        if exact_qty_by_id[m_order.order_id] % lot_exact != 0:
             floored_orders.append(m_order.order_id)
         if m_order.is_non_competitive:
             active_nc.append(m_order)
@@ -212,7 +222,9 @@ def clear_order_book_auction(
             )
         cap_exact = Fraction(auction.non_competitive_cap) * auction_scale
         cap_lots = min(supply_lots, _whole_lots(cap_exact, lot_exact))
-        nc_items = [(o.order_id, _whole_lots(Fraction(o.quantity), lot_exact)) for o in active_nc]
+        nc_items = [
+            (o.order_id, _whole_lots(exact_qty_by_id[o.order_id], lot_exact)) for o in active_nc
+        ]
         nc_alloc_lots = _allocate_lots_pro_rata_hamilton(nc_items, cap_lots)
         nc_total_lots = sum(nc_alloc_lots.values())
 
@@ -247,7 +259,9 @@ def clear_order_book_auction(
 
     comp_alloc_lots: dict[str, int] = {o.order_id: 0 for o in eligible_comp}
     clearing_price: Decimal | None = None
-    total_eligible_lots = sum(_whole_lots(Fraction(o.quantity), lot_exact) for o in eligible_comp)
+    total_eligible_lots = sum(
+        _whole_lots(exact_qty_by_id[o.order_id], lot_exact) for o in eligible_comp
+    )
     is_undersubscribed = total_eligible_lots < comp_supply_lots
 
     if comp_supply_lots == 0 or not eligible_comp:
@@ -255,7 +269,7 @@ def clear_order_book_auction(
     elif is_undersubscribed:
         filled_prices: list[Decimal] = []
         for o in eligible_comp:
-            lots = _whole_lots(Fraction(o.quantity), lot_exact)
+            lots = _whole_lots(exact_qty_by_id[o.order_id], lot_exact)
             comp_alloc_lots[o.order_id] = lots
             if lots > 0 and o.reservation_price_per_100 is not None:
                 filled_prices.append(o.reservation_price_per_100)
@@ -284,7 +298,8 @@ def clear_order_book_auction(
         for p_key in ordered_levels:
             level_orders = buckets[p_key]
             level_lots = [
-                (o.order_id, _whole_lots(Fraction(o.quantity), lot_exact)) for o in level_orders
+                (o.order_id, _whole_lots(exact_qty_by_id[o.order_id], lot_exact))
+                for o in level_orders
             ]
             level_demand = sum(lots for _, lots in level_lots)
             if level_demand < rem_lots:
@@ -353,9 +368,10 @@ def clear_order_book_auction(
         if m_order.is_non_competitive:
             a_lots = nc_alloc_lots.get(m_order.order_id, 0)
             a_exact = Fraction(a_lots) * lot_exact
+            q_exact = exact_qty_by_id[m_order.order_id]
             a_dec = fraction_to_demand_decimal(a_exact, ctx, f"orders.{m_order.order_id}.alloc")
             u_dec = fraction_to_demand_decimal(
-                Fraction(m_order.quantity) - a_exact, ctx, f"orders.{m_order.order_id}.unfilled"
+                q_exact - a_exact, ctx, f"orders.{m_order.order_id}.unfilled"
             )
             pay_p = (
                 clearing_price
@@ -365,7 +381,7 @@ def clear_order_book_auction(
             if a_lots == 0:
                 status = "UNFILLED"
                 pay_p = None
-            elif a_exact == Fraction(m_order.quantity):
+            elif a_exact == q_exact:
                 status = "FILLED_NON_COMPETITIVE"
             else:
                 status = "PARTIAL_NON_COMPETITIVE"
@@ -400,9 +416,10 @@ def clear_order_book_auction(
 
         a_lots = comp_alloc_lots.get(m_order.order_id, 0)
         a_exact = Fraction(a_lots) * lot_exact
+        q_exact = exact_qty_by_id[m_order.order_id]
         a_dec = fraction_to_demand_decimal(a_exact, ctx, f"orders.{m_order.order_id}.alloc")
         u_dec = fraction_to_demand_decimal(
-            Fraction(m_order.quantity) - a_exact, ctx, f"orders.{m_order.order_id}.unfilled"
+            q_exact - a_exact, ctx, f"orders.{m_order.order_id}.unfilled"
         )
         if a_lots == 0:
             pay_p = None

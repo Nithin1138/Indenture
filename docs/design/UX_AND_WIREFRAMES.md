@@ -174,11 +174,11 @@
 - **Purpose:** Organised technical workbench exposing all 5 empirical/synthetic evaluation pillars cleanly from real Python outputs.
 - **Header Metadata Strip:** `engine_version`, `generator_version`, `config_hash`, `dataset_hash`, `development_seed` (`20261205`), `held_out_seed` (`20261206`), `[Re-run Research Suite]` (`/api/v1/research/run`) + CLI reproduction command copy box.
 - **5 Tabbed / Anchored Sections:**
-  1. **Convention-to-Demand (`C2D`):** Summary metrics (`110` total / `92` evaluated / `18` rejected / `23` `NIAD=0`), breakdown of `H1` & `H2`, filterable scenario error table.
-  2. **ARSC Precision Study (`H3`):** Comparison vs fixed precisions (`28`, `50`, `100`, `256`) and 600-digit oracle, showing `0` under-enclosures and tick-resolution behavior.
-  3. **Demand Recovery (`H4`):** Clean vs noisy vs whale scenarios — explicitly showcasing the negative/failed recovery cases (`noisy_narrow` sign flip `+0.3733` vs `-2.5000`, `1.1493` rel error; `concentrated_stress` `1.4063` rel diff).
-  4. **Verification Ablations (`H5`):** `ABL-01` through `ABL-05` table showing quantitative deltas when safeguards are disabled.
-  5. **Performance & Memory Benchmarks:** Loaded from `/api/v1/research/benchmarks`, explicitly displaying host hardware/OS/Python telemetry, sequential vs process-pool `1..10,000` curve (`break-even N=250`), `cProfile` canonical JSON optimization summary, and honest `1,489,088 KiB` (`~65 KiB/item` `receipt_dict`) RSS memory profile.
+  1. **Convention-to-Demand (`C2D`):** Summary metrics across active evaluated perturbations (`NO_OP` equality perturbations excluded from `EVALUATED`), breakdown of `H1` & `H2`, filterable scenario error table.
+  2. **ARSC Precision Study (`H3`):** Comparison vs fixed precisions (`28`, `50`, `100`, `256`) and 600-digit analytical oracle, showing `0` under-enclosures and tick-resolution behavior.
+  3. **Demand Recovery (`H4`):** Clean vs narrow noisy (`isoelastic_noisy_narrow`) vs sparse discretized whale (`concentrated_whale_stress_book`) recovery scenarios compared dynamically against live engine output.
+  4. **Verification Ablations (`H5`):** `ABL-01` through `ABL-05` live safeguard detection checks showing quantitative deltas when safeguards are disabled.
+  5. **Performance & Memory Benchmarks:** Loaded from `/api/v1/research/benchmarks`, explicitly displaying host hardware/OS/Python telemetry, sequential vs process-pool `1..10,000` curve (`break-even N=250`), `cProfile` hotspots, `RUSAGE_SELF`/`RUSAGE_CHILDREN` worker RSS, and chunked NDJSON bounded-worker memory bounds.
 
 ---
 

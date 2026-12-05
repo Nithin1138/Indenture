@@ -47,6 +47,13 @@ def test_quick_benchmark_suite_collects_percentiles_scaling_parity_and_hotspots(
 
     lean_res = run_benchmark_suite(profile="quick", workers=2, lean=True)
     assert all(pt.emit_receipt is False and pt.parity_verified for pt in lean_res.scaling_curve)
+    assert all(
+        wl.label.startswith("End-to-End Batch 5Y") or "Batch" not in wl.label
+        for wl in lean_res.single_workloads
+    )
+    assert any("End-to-End Batch 5Y" in ov.label for ov in lean_res.overhead_comparisons)
+    assert res.max_worker_rss_kib >= 0
+    assert len(res.ipc_cprofile_hotspots) >= 1
 
 
 @pytest.mark.benchmark

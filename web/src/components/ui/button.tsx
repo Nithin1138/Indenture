@@ -16,7 +16,7 @@ const VARIANT_CLASSES: Record<NonNullable<ButtonProps["variant"]>, string> = {
   ghost:
     "bg-transparent text-[var(--text-secondary)] border border-transparent hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-60",
   destructive:
-    "bg-[var(--status-error-ink)] text-[var(--text-inverse)] border border-transparent hover:opacity-90 disabled:opacity-60",
+    "bg-[var(--status-error-solid)] text-[var(--text-inverse)] border border-transparent hover:opacity-90 disabled:opacity-60",
 };
 
 const SIZE_CLASSES: Record<NonNullable<ButtonProps["size"]>, string> = {

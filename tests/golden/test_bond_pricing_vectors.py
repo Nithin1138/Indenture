@@ -354,7 +354,23 @@ def test_golden_icma_stub_shifted_payments_conventions_and_edge_regimes(
         l_alt = generate_cash_flows(c_alt, s_alt)
         v_alt = price_bond_from_yield(c_alt, s_alt, l_alt, "0.07")
         assert v_alt.yield_time_basis.value == basis
-        assert v_alt.dirty_price_per_100 > Decimal("0")
+        # Independent high-precision check against direct event DCF summation
+        oracle_p = Decimal("0")
+        y_per = ctx200.divide(
+            Decimal("0.07"), Decimal(c_alt.yield_convention.compounding_frequency_per_year)
+        )
+        base = ctx200.add(Decimal("1"), y_per)
+        for ev, tr in zip(l_alt.remaining_events, v_alt.cash_flow_traces, strict=True):
+            tau_q = ctx200.multiply(
+                Decimal(tr.discount_time_numerator),
+                ctx200.divide(Decimal("1"), Decimal(tr.discount_time_denominator)),
+            )
+            exp_val = ctx200.multiply(
+                Decimal(-c_alt.yield_convention.compounding_frequency_per_year), tau_q
+            )
+            df_indep = ctx200.exp(ctx200.multiply(exp_val, ctx200.ln(base)))
+            oracle_p = ctx200.add(oracle_p, ctx200.multiply(ev.total_per_100, df_indep))
+        assert ctx200.abs(ctx200.subtract(v_alt.dirty_price_per_100, oracle_p)) < Decimal("1e-44")
 
 
 @pytest.mark.golden

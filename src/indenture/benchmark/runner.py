@@ -74,6 +74,13 @@ def _rss_kib() -> int:
     return usage
 
 
+def _max_child_rss_kib() -> int:
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    if platform.system() == "Darwin":
+        return usage // 1024
+    return usage
+
+
 def _git_commit_short() -> str:
     head_path = Path(".git/HEAD")
     if not head_path.is_file():
@@ -174,6 +181,8 @@ class BenchmarkSuiteResult:
     empirical_break_even_batch_size: int | None
     peak_rss_kib: int
     cprofile_hotspots: tuple[ProfileHotspotRecord, ...]
+    max_worker_rss_kib: int = 0
+    ipc_cprofile_hotspots: tuple[ProfileHotspotRecord, ...] = ()
 
 
 def _measure_single_workload(
@@ -184,7 +193,7 @@ def _measure_single_workload(
     warmup: int,
     repeats: int,
 ) -> SingleWorkloadMetrics:
-    tracemalloc.start()
+    # Measure un-instrumented cold-start latency first so tracemalloc does not inflate timing.
     t0 = time.perf_counter_ns()
     run_batch_valuations(
         (spec,),
@@ -192,6 +201,13 @@ def _measure_single_workload(
         execution_mode=BatchExecutionMode.SEQUENTIAL,
     )
     cold_ns = time.perf_counter_ns() - t0
+
+    tracemalloc.start()
+    run_batch_valuations(
+        (spec,),
+        batch_id=f"{workload_id}-TRACEMALLOC",
+        execution_mode=BatchExecutionMode.SEQUENTIAL,
+    )
     _curr, peak_bytes = tracemalloc.get_traced_memory()
     tracemalloc.stop()
 
@@ -275,6 +291,47 @@ def _measure_cprofile_hotspots(count: int) -> tuple[ProfileHotspotRecord, ...]:
     return tuple(hotspots)
 
 
+def _measure_ipc_cprofile_hotspots(count: int) -> tuple[ProfileHotspotRecord, ...]:
+    from indenture.batch.orchestrator import (
+        _deserialize_result,
+        _execute_serialized_item,
+        _serialize_item,
+    )
+
+    items = build_mixed_batch_items(
+        count, include_arsc=False, include_risk=False, emit_receipt=True
+    )
+    profiler = cProfile.Profile()
+    profiler.enable()
+    serialized = [_serialize_item(idx, item) for idx, item in enumerate(items)]
+    results = [_execute_serialized_item(w) for w in serialized]
+    _ = [_deserialize_result(r) for r in results]
+    profiler.disable()
+
+    stats = pstats.Stats(profiler)
+    stats_map: dict[Any, tuple[int, int, Any, Any, Any]] = getattr(stats, "stats", {})
+    total_tt = sum(val[2] for val in stats_map.values())
+    total_tt_dec = Decimal(f"{total_tt:.9f}") if total_tt > 0 else Decimal("1")
+    ranked = sorted(stats_map.items(), key=lambda kv: kv[1][2], reverse=True)[:10]
+    hotspots: list[ProfileHotspotRecord] = []
+    for func_key, metric in ranked:
+        filename, lineno, funcname = func_key
+        short_file = Path(filename).name
+        tt_dec = Decimal(f"{metric[2]:.9f}")
+        ct_dec = Decimal(f"{metric[3]:.9f}")
+        share = _CTX.multiply(_CTX.divide(tt_dec, total_tt_dec), Decimal("100"))
+        hotspots.append(
+            ProfileHotspotRecord(
+                function_key=f"{short_file}:{lineno}:{funcname}",
+                call_count=metric[0],
+                total_seconds=tt_dec,
+                cumulative_seconds=ct_dec,
+                share_of_total_pct=share,
+            )
+        )
+    return tuple(hotspots)
+
+
 def run_benchmark_suite(
     *,
     profile: str = "standard",
@@ -306,12 +363,12 @@ def run_benchmark_suite(
     eff_workers = workers if workers is not None else min(4, max(2, cpu_count))
     if profile == "quick":
         warmup = 2
-        repeats = 5
+        repeats = 15
         scaling_specs: list[tuple[int, bool]] = [(10, not lean), (50, not lean), (150, not lean)]
         cprof_count = 40
     else:
-        warmup = 3
-        repeats = 12
+        warmup = 5
+        repeats = 50
         scaling_specs = [(sz, not lean) for sz in (1, 10, 50, 100, 250, 500, 1000, 2500, 10000)]
         if include_100k:
             if not lean:
@@ -360,9 +417,9 @@ def run_benchmark_suite(
 
     reg = workloads[0]
     overhead_configs = (
-        ("reg_no_receipt_no_arsc", "Regular 5Y (receipt=OFF, ARSC=OFF)", False, False),
-        ("reg_receipt_only", "Regular 5Y (receipt=ON, ARSC=OFF)", True, False),
-        ("reg_receipt_and_arsc", "Regular 5Y (receipt=ON, ARSC=ON)", True, True),
+        ("reg_no_receipt_no_arsc", "End-to-End Batch 5Y (receipt=OFF, ARSC=OFF)", False, False),
+        ("reg_receipt_only", "End-to-End Batch 5Y (receipt=ON, ARSC=OFF)", True, False),
+        ("reg_receipt_and_arsc", "End-to-End Batch 5Y (receipt=ON, ARSC=ON)", True, True),
     )
     overhead_metrics: list[SingleWorkloadMetrics] = []
     for ov_id, ov_label, emit_rec, inc_arsc in overhead_configs:
@@ -398,22 +455,40 @@ def run_benchmark_suite(
             include_risk=False,
             emit_receipt=emit_rec_for_size,
         )
-        t_seq0 = time.perf_counter_ns()
-        seq_res = run_batch_valuations(
-            batch_items,
-            batch_id=f"SCALE-SEQ-{size}",
-            execution_mode=BatchExecutionMode.SEQUENTIAL,
-        )
-        seq_ns = time.perf_counter_ns() - t_seq0
+        scale_repeats = 3 if (profile == "standard" and size <= 1000) else 1
+        if profile == "standard" and size <= 500:
+            _ = run_batch_valuations(
+                batch_items,
+                batch_id=f"SCALE-WARM-SEQ-{size}",
+                execution_mode=BatchExecutionMode.SEQUENTIAL,
+            )
 
-        t_pool0 = time.perf_counter_ns()
-        pool_res = run_batch_valuations(
-            batch_items,
-            batch_id=f"SCALE-POOL-{size}",
-            execution_mode=BatchExecutionMode.PROCESS_POOL,
-            workers=eff_workers,
-        )
-        pool_ns = time.perf_counter_ns() - t_pool0
+        seq_samples: list[int] = []
+        pool_samples: list[int] = []
+        seq_res = None
+        pool_res = None
+        for rep_i in range(scale_repeats):
+            t_seq0 = time.perf_counter_ns()
+            seq_res = run_batch_valuations(
+                batch_items,
+                batch_id=f"SCALE-SEQ-{size}-{rep_i}",
+                execution_mode=BatchExecutionMode.SEQUENTIAL,
+            )
+            seq_samples.append(time.perf_counter_ns() - t_seq0)
+
+            t_pool0 = time.perf_counter_ns()
+            pool_res = run_batch_valuations(
+                batch_items,
+                batch_id=f"SCALE-POOL-{size}-{rep_i}",
+                execution_mode=BatchExecutionMode.PROCESS_POOL,
+                workers=eff_workers,
+            )
+            pool_samples.append(time.perf_counter_ns() - t_pool0)
+
+        if seq_res is None or pool_res is None:
+            raise RuntimeError("Benchmark scaling pass produced empty result.")
+        seq_ns = sorted(seq_samples)[len(seq_samples) // 2]
+        pool_ns = sorted(pool_samples)[len(pool_samples) // 2]
 
         parity_ok = seq_res.items == pool_res.items
         seq_ms = _ns_to_ms_dec(seq_ns)
@@ -444,6 +519,7 @@ def run_benchmark_suite(
             break
 
     hotspots = _measure_cprofile_hotspots(cprof_count)
+    ipc_hotspots = _measure_ipc_cprofile_hotspots(cprof_count)
     return BenchmarkSuiteResult(
         schema_version=BENCHMARK_SCHEMA_VERSION,
         profile=profile,
@@ -455,7 +531,9 @@ def run_benchmark_suite(
         pool_startup_overhead_ms=startup_ms,
         empirical_break_even_batch_size=break_even,
         peak_rss_kib=_rss_kib(),
+        max_worker_rss_kib=_max_child_rss_kib(),
         cprofile_hotspots=hotspots,
+        ipc_cprofile_hotspots=ipc_hotspots,
     )
 
 
@@ -501,6 +579,17 @@ def benchmark_to_canonical_dict(result: BenchmarkSuiteResult) -> dict[str, Any]:
             "timestamp_utc": result.environment.timestamp_utc,
             "uv_lock_sha256": result.environment.uv_lock_sha256,
         },
+        "ipc_cprofile_hotspots": [
+            {
+                "call_count": h.call_count,
+                "cumulative_seconds": canonical_output_decimal_str(h.cumulative_seconds),
+                "function_key": h.function_key,
+                "share_of_total_pct": canonical_output_decimal_str(h.share_of_total_pct),
+                "total_seconds": canonical_output_decimal_str(h.total_seconds),
+            }
+            for h in result.ipc_cprofile_hotspots
+        ],
+        "max_worker_rss_kib": result.max_worker_rss_kib,
         "overhead_comparisons": [_sw(m) for m in result.overhead_comparisons],
         "peak_rss_kib": result.peak_rss_kib,
         "pool_startup_overhead_ms": canonical_output_decimal_str(result.pool_startup_overhead_ms),
@@ -547,7 +636,8 @@ def render_benchmark_markdown(result: BenchmarkSuiteResult) -> str:
         f"`{env.cpu_count}` logical CPUs), Python `{env.python_version}`",
         f"- **Git Commit:** `{env.git_commit}` | **uv.lock:** `{env.uv_lock_sha256}`",
         f"- **Measured At (UTC):** `{env.timestamp_utc}` | **Peak Self RSS:** "
-        f"`{result.peak_rss_kib}` KiB",
+        f"`{result.peak_rss_kib}` KiB | **Peak Single Worker RSS (`RUSAGE_CHILDREN`):** "
+        f"`{result.max_worker_rss_kib}` KiB",
         f"- **Spawn Pool Startup Overhead:** `{result.pool_startup_overhead_ms:.2f}` ms | "
         f"**Measured Break-Even Threshold:** {be_text} "
         f"(configured `AUTO` threshold: `{DEFAULT_PARALLEL_THRESHOLD}`)",
@@ -634,11 +724,13 @@ def render_benchmark_markdown(result: BenchmarkSuiteResult) -> str:
             "formatting/exponentials, and schema validation, pointing to fingerprint-keyed "
             "schedule caching as the main 10x optimization for static contract quote ticks.",
             "- **Bounded Batch & Memory Safety:** Full-receipt monolithic scaling (`1..10,000` "
-            "with sequential vs. spawn parity) drives peak process RSS above "
-            f"`{result.peak_rss_kib}` KiB due to materialized `~51 KB` receipts; `N=10,000` lean "
-            "vs. `N=100,000` lean isolates exact `10x` compute scaling without full receipt "
-            "allocation, and `indenture batch --lean --ndjson-out` streams chunk-by-chunk in "
-            "`O(chunk_size)` RAM up to `MAX_BATCH_ITEMS=100,000`.",
+            "with sequential vs. spawn parity) drives parent process peak RSS to "
+            f"`{result.peak_rss_kib}` KiB (`RUSAGE_SELF`) and single-worker peak RSS to "
+            f"`{result.max_worker_rss_kib}` KiB (`RUSAGE_CHILDREN`) due to materialized `~51 KB` "
+            "receipts; `N=10,000` lean vs. `N=100,000` lean isolates exact `10x` compute scaling "
+            "without full receipt allocation, and `indenture batch --lean --ndjson-out` streams "
+            "items/receipts in `O(chunk_size)` worker RAM while retaining `O(N)` 32-byte ID hashes "
+            "for global `item_id` deduplication up to `MAX_BATCH_ITEMS=100,000`.",
         ]
     )
     return "\n".join(lines) + "\n"

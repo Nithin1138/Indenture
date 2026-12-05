@@ -9,7 +9,7 @@ import re
 import stat
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -343,9 +343,22 @@ def format_status_payload() -> dict[str, str]:
 
 def _load_json_object(path_str: str, *, field_path: str = "termsheet") -> dict[str, object]:
     path = Path(path_str)
+    if path.is_symlink() or (path.parent.exists() and path.parent.is_symlink()):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INPUT_FILE_ERROR,
+                    field_path=field_path,
+                    message=f"Refusing symlink input path '{path_str}'.",
+                    remediation="Provide a regular UTF-8 JSON file path.",
+                )
+            ]
+        )
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        with path.open("rb") as handle:
-            st = os.fstat(handle.fileno())
+        fd = os.open(path, flags)
+        try:
+            st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode):
                 raise IndentureError(
                     [
@@ -371,6 +384,10 @@ def _load_json_object(path_str: str, *, field_path: str = "termsheet") -> dict[s
                         )
                     ]
                 )
+        except Exception:
+            os.close(fd)
+            raise
+        with os.fdopen(fd, "rb") as handle:
             raw_bytes = handle.read(_MAX_INPUT_BYTES + 1)
     except OSError as exc:
         raise IndentureError(
@@ -421,12 +438,23 @@ def _open_safe_output_writer(path_str: str) -> Iterator[TextIO]:
                 )
             ]
         )
-    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags = (
+        os.O_WRONLY
+        | os.O_CREAT
+        | os.O_EXCL
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    tmp_path = out_path.with_name(f".{out_path.name}.{os.getpid()}.tmp")
+    if tmp_path.is_symlink() or tmp_path.exists():
+        with suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
     try:
-        fd = os.open(out_path, flags, 0o644)
+        fd = os.open(tmp_path, flags, 0o644)
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
             os.close(fd)
+            tmp_path.unlink(missing_ok=True)
             raise IndentureError(
                 [
                     ErrorDetail(
@@ -437,10 +465,15 @@ def _open_safe_output_writer(path_str: str) -> Iterator[TextIO]:
                     )
                 ]
             )
-        os.ftruncate(fd, 0)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            yield handle
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                yield handle
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+        os.replace(tmp_path, out_path)
     except OSError as exc:
+        tmp_path.unlink(missing_ok=True)
         raise IndentureError(
             [
                 ErrorDetail(
@@ -757,7 +790,11 @@ def _validate_out_dir_arg(out_dir_raw: object) -> Path | None:
     if out_dir_raw is None:
         return None
     out_dir = Path(str(out_dir_raw))
-    if out_dir.is_symlink() or (out_dir.exists() and not out_dir.is_dir()):
+    if (
+        out_dir.is_symlink()
+        or (out_dir.parent.exists() and out_dir.parent.is_symlink())
+        or (out_dir.exists() and not out_dir.is_dir())
+    ):
         raise IndentureError(
             [
                 ErrorDetail(
@@ -828,11 +865,12 @@ def _open_ndjson_manifest_stream(
     resolved_batch_id = (
         batch_id_override.strip() if batch_id_override else (path.stem or "NDJSON-BATCH")
     )
-    seen_ids: set[str] = set()
     initial_items: list[BatchItemSpec | InvalidBatchManifestItem] = []
 
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        handle = path.open("rb")
+        fd = os.open(path, flags)
+        handle = os.fdopen(fd, "rb")
     except OSError as exc:
         raise IndentureError(
             [
@@ -882,7 +920,7 @@ def _open_ndjson_manifest_stream(
         parsed_item = parse_batch_item_mapping(
             obj,
             idx=item_idx,
-            seen_ids=seen_ids,
+            seen_ids=None,
             field_prefix="manifest.ndjson",
         )
         if lean_mode and isinstance(parsed_item, BatchItemSpec):
@@ -916,8 +954,14 @@ def _open_ndjson_manifest_stream(
             )
 
         first_item_found = False
-        for raw_line in handle:
+        hdr_found = False
+        while True:
+            raw_line = handle.readline(_MAX_NDJSON_LINE_BYTES + 2)
+            if not raw_line:
+                break
             line_no += 1
+            if len(raw_line) > _MAX_NDJSON_LINE_BYTES:
+                _parse_line(raw_line, line_no)
             stripped = raw_line.strip()
             if not stripped:
                 continue
@@ -950,22 +994,22 @@ def _open_ndjson_manifest_stream(
                     )
                 if not batch_id_override:
                     resolved_batch_id = hdr_id.strip()
+                hdr_found = True
                 break
             initial_items.append(_to_item(obj))
             first_item_found = True
             break
-        else:
-            if not first_item_found:
-                raise IndentureError(
-                    [
-                        ErrorDetail(
-                            code=ErrorCode.INVALID_INPUT_TYPE,
-                            field_path="manifest",
-                            message="NDJSON manifest must contain at least one batch item.",
-                            remediation="Supply one JSON batch item object per line.",
-                        )
-                    ]
-                )
+        if not first_item_found and not hdr_found:
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path="manifest",
+                        message="NDJSON manifest must contain at least one batch item.",
+                        remediation="Supply one JSON batch item object per line.",
+                    )
+                ]
+            )
     except Exception:
         handle.close()
         raise
@@ -976,8 +1020,13 @@ def _open_ndjson_manifest_stream(
         initial_items.clear()
         emitted_any = bool(buf)
         try:
-            for raw_line in handle:
+            while True:
+                raw_line = handle.readline(_MAX_NDJSON_LINE_BYTES + 2)
+                if not raw_line:
+                    break
                 line_no += 1
+                if len(raw_line) > _MAX_NDJSON_LINE_BYTES:
+                    _parse_line(raw_line, line_no)
                 stripped = raw_line.strip()
                 if not stripped:
                     continue
@@ -1158,6 +1207,17 @@ def _handle_batch(args: argparse.Namespace) -> int:
         )
 
         if args.ndjson_out:
+            header_line = json.dumps(
+                {
+                    "record_type": "batch_header",
+                    "batch_id": result.batch_id,
+                    "execution_mode_requested": result.execution_mode_requested.value,
+                    "lean": lean_mode,
+                    "chunk_size": chunk_size,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            )
             summary_line = {
                 "record_type": "batch_summary",
                 "batch_id": result.batch_id,
@@ -1169,19 +1229,22 @@ def _handle_batch(args: argparse.Namespace) -> int:
                 "succeeded_count": result.succeeded_count,
                 "failed_count": result.failed_count,
                 "lean": lean_mode,
+                "chunk_size": chunk_size,
             }
             if out_path_str is not None:
                 with _open_safe_output_writer(out_path_str) as handle:
+                    handle.write(header_line + "\n")
+                    for item in result.items:
+                        handle.write(_serialize_batch_item_line(item, lean_mode=lean_mode) + "\n")
                     handle.write(
                         json.dumps(summary_line, sort_keys=True, separators=(",", ":")) + "\n"
                     )
-                    for item in result.items:
-                        handle.write(_serialize_batch_item_line(item, lean_mode=lean_mode) + "\n")
                 print(json.dumps(summary_line, indent=2, sort_keys=True))
             else:
-                print(json.dumps(summary_line, sort_keys=True, separators=(",", ":")))
+                print(header_line)
                 for item in result.items:
                     print(_serialize_batch_item_line(item, lean_mode=lean_mode))
+                print(json.dumps(summary_line, sort_keys=True, separators=(",", ":")))
             return 0 if result.failed_count == 0 else 2
 
         if lean_mode:
@@ -1207,7 +1270,16 @@ def _handle_batch(args: argparse.Namespace) -> int:
             "status": "ERROR",
             "errors": [detail.to_dict() for detail in exc.details],
         }
-        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        if bool(getattr(args, "ndjson_out", False)) and getattr(args, "out", None) is None:
+            print(
+                json.dumps(
+                    {"record_type": "batch_error", **err_payload},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+            )
+        else:
+            print(json.dumps(err_payload, indent=2, sort_keys=True))
         return 1
 
     print(json.dumps(out_payload, indent=2, sort_keys=True))
@@ -1249,7 +1321,16 @@ def _handle_benchmark(args: argparse.Namespace) -> int:
             "status": "ERROR",
             "errors": [detail.to_dict() for detail in exc.details],
         }
-        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        if bool(getattr(args, "ndjson_out", False)) and getattr(args, "out", None) is None:
+            print(
+                json.dumps(
+                    {"record_type": "batch_error", **err_payload},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+            )
+        else:
+            print(json.dumps(err_payload, indent=2, sort_keys=True))
         return 1
 
     summary_out = {
@@ -1330,7 +1411,16 @@ def _handle_demand_observed(args: argparse.Namespace) -> int:
             "status": "ERROR",
             "errors": [detail.to_dict() for detail in exc.details],
         }
-        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        if bool(getattr(args, "ndjson_out", False)) and getattr(args, "out", None) is None:
+            print(
+                json.dumps(
+                    {"record_type": "batch_error", **err_payload},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+            )
+        else:
+            print(json.dumps(err_payload, indent=2, sort_keys=True))
         return 1
     print(json.dumps(out_payload, indent=2, sort_keys=True))
     return 0
@@ -1400,7 +1490,16 @@ def _handle_demand_orderbook(args: argparse.Namespace) -> int:
             "status": "ERROR",
             "errors": [detail.to_dict() for detail in exc.details],
         }
-        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        if bool(getattr(args, "ndjson_out", False)) and getattr(args, "out", None) is None:
+            print(
+                json.dumps(
+                    {"record_type": "batch_error", **err_payload},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+            )
+        else:
+            print(json.dumps(err_payload, indent=2, sort_keys=True))
         return 1
     print(json.dumps(out_payload, indent=2, sort_keys=True))
     return 0
@@ -1417,7 +1516,16 @@ def _handle_evaluate(args: argparse.Namespace) -> int:
             "status": "ERROR",
             "errors": [detail.to_dict() for detail in exc.details],
         }
-        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        if bool(getattr(args, "ndjson_out", False)) and getattr(args, "out", None) is None:
+            print(
+                json.dumps(
+                    {"record_type": "batch_error", **err_payload},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+            )
+        else:
+            print(json.dumps(err_payload, indent=2, sort_keys=True))
         return 1
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0 if summary.get("status") == "PASS" else 1

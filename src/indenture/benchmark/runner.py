@@ -307,15 +307,16 @@ def run_benchmark_suite(
     if profile == "quick":
         warmup = 2
         repeats = 5
-        scaling_sizes: tuple[int, ...] = (10, 50, 150)
+        scaling_specs: list[tuple[int, bool]] = [(10, not lean), (50, not lean), (150, not lean)]
         cprof_count = 40
     else:
         warmup = 3
         repeats = 12
-        base_sizes: list[int] = [1, 10, 50, 100, 250, 500, 1000, 2500, 10000]
+        scaling_specs = [(sz, not lean) for sz in (1, 10, 50, 100, 250, 500, 1000, 2500, 10000)]
         if include_100k:
-            base_sizes.append(100000)
-        scaling_sizes = tuple(base_sizes)
+            if not lean:
+                scaling_specs.append((10_000, False))
+            scaling_specs.append((100_000, False))
         cprof_count = 200
 
     env = EnvironmentManifest(
@@ -390,8 +391,7 @@ def run_benchmark_suite(
     startup_ms = _measure_pool_startup_overhead_ms(eff_workers)
 
     scaling_records: list[ScalingPointRecord] = []
-    for size in scaling_sizes:
-        emit_rec_for_size = not (lean or size >= 25_000)
+    for size, emit_rec_for_size in scaling_specs:
         batch_items = build_mixed_batch_items(
             size,
             include_arsc=False,
@@ -633,8 +633,12 @@ def render_benchmark_markdown(result: BenchmarkSuiteResult) -> str:
             "measured CPU distribution above balanced across dict traversal, `Decimal` "
             "formatting/exponentials, and schema validation, pointing to fingerprint-keyed "
             "schedule caching as the main 10x optimization for static contract quote ticks.",
-            "- **Bounded Batch Safety:** `MAX_BATCH_ITEMS=100,000` and chunked "
-            "`ProcessPoolExecutor` dispatch prevent worker starvation and memory spikes under 10x.",
+            "- **Bounded Batch & Memory Safety:** Full-receipt monolithic scaling (`1..10,000` "
+            "with sequential vs. spawn parity) drives peak process RSS above "
+            f"`{result.peak_rss_kib}` KiB due to materialized `~51 KB` receipts; `N=10,000` lean "
+            "vs. `N=100,000` lean isolates exact `10x` compute scaling without full receipt "
+            "allocation, and `indenture batch --lean --ndjson-out` streams chunk-by-chunk in "
+            "`O(chunk_size)` RAM up to `MAX_BATCH_ITEMS=100,000`.",
         ]
     )
     return "\n".join(lines) + "\n"

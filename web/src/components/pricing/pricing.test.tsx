@@ -466,4 +466,91 @@ describe("Phase 4 & Phase A Bond Pricing Workflow", () => {
       screen.getByText(/Not equivalent to SHA-256 digest checking or full deterministic receipt replay/i)
     ).toBeInTheDocument();
   });
+
+  it("ignores delayed in-flight valuation responses when coupon, quote, or ARSC changes mid-flight", async () => {
+    const scenarios: Array<{ label: string; edit: (user: ReturnType<typeof userEvent.setup>) => Promise<void> }> = [
+      {
+        label: "edit coupon during in-flight valuation",
+        edit: async (user) => {
+          const couponInput = screen.getByLabelText(/Annual Coupon Rate/i);
+          await user.clear(couponInput);
+          await user.type(couponInput, "0.0925");
+        },
+      },
+      {
+        label: "edit market quote during in-flight valuation",
+        edit: async (user) => {
+          const quoteInput = screen.getByLabelText(/Quote Value/i);
+          await user.clear(quoteInput);
+          await user.type(quoteInput, "0.0815");
+        },
+      },
+      {
+        label: "toggle ARSC checkbox during in-flight valuation",
+        edit: async (user) => {
+          const arscToggle = screen.getByLabelText(/Include ARSC Numerical Stability Certificate/i);
+          await user.click(arscToggle);
+        },
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      const user = userEvent.setup();
+      let resolveDelayedPrice: ((val: Response) => void) | null = null;
+      const baseFetch = createPricingFetchMock();
+      vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/api/v1/valuations/price")) {
+          return new Promise<Response>((resolve) => {
+            resolveDelayedPrice = resolve;
+          });
+        }
+        return baseFetch(input);
+      });
+
+      render(
+        <TooltipProvider>
+          <BondPricingWorkspacePage />
+        </TooltipProvider>
+      );
+      await user.click(screen.getByRole("button", { name: /Load Sample Bond/i }));
+      await waitFor(() => {
+        expect(screen.getByDisplayValue("FIXTURE-USD-5Y-REG")).toBeInTheDocument();
+      });
+      await user.click(screen.getByRole("button", { name: /Load Sample Quote/i }));
+      await waitFor(() => {
+        expect(screen.getByLabelText(/Quote Value/i)).toHaveValue("0.0525");
+      });
+
+      await user.click(screen.getByRole("button", { name: /Calculate Valuation/i }));
+      expect(resolveDelayedPrice).not.toBeNull();
+
+      await scenario.edit(user);
+
+      // Delayed stale response arrives AFTER form mutation
+      resolveDelayedPrice!(
+        new Response(JSON.stringify(SAMPLE_VALUATION_RESPONSE), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(
+        screen.queryByText(/Step 5A · Valuation Summary/i),
+        `${scenario.label} rendered stale valuation`
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Download Receipt JSON/i }),
+        `${scenario.label} exposed stale receipt download`
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Valuation Ready")).not.toBeInTheDocument();
+      expect(screen.queryByText("Valuation Request Rejected")).not.toBeInTheDocument();
+
+      window.sessionStorage.clear();
+      vi.restoreAllMocks();
+      document.body.innerHTML = "";
+    }
+  });
 });

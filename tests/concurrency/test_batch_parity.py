@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import decimal
 import json
+from dataclasses import replace
 from decimal import Context, Decimal, Inexact
 from pathlib import Path
 
@@ -268,7 +269,7 @@ def test_cli_batch_lean_ndjson_streaming_supports_compact_large_scale_runs(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Streamed NDJSON input and --lean --ndjson-out omit 51 KB receipts for large batches."""
+    """Chunked NDJSON streaming (--chunk-size) & --lean --ndjson-out preserve item order."""
     items = build_mixed_batch_items(5)
     manifest_dict = to_batch_manifest_dict(items, batch_id="NDJSON-BATCH-01")
     raw_items = manifest_dict["items"]
@@ -289,6 +290,8 @@ def test_cli_batch_lean_ndjson_streaming_supports_compact_large_scale_runs(
             "SEQUENTIAL",
             "--lean",
             "--ndjson-out",
+            "--chunk-size",
+            "2",
             "--out",
             str(ndjson_out),
         ]
@@ -298,12 +301,34 @@ def test_cli_batch_lean_ndjson_streaming_supports_compact_large_scale_runs(
     assert summary_stdout["batch_id"] == "NDJSON-STREAM-01"
     assert summary_stdout["total_items"] == 5
     assert summary_stdout["succeeded_count"] == 5
+    assert summary_stdout["chunk_size"] == 2
     assert summary_stdout["lean"] is True
 
     out_lines = [json.loads(line) for line in ndjson_out.read_text(encoding="utf-8").splitlines()]
-    assert len(out_lines) == 6
-    assert out_lines[0]["record_type"] == "batch_summary"
-    for item_row in out_lines[1:]:
+    assert len(out_lines) == 7
+    assert out_lines[0]["record_type"] == "batch_header"
+    assert out_lines[-1]["record_type"] == "batch_summary"
+    for idx, item_row in enumerate(out_lines[1:-1]):
         assert "receipt" not in item_row
+        assert item_row["input_index"] == idx
         assert item_row["status"] == "SUCCEEDED"
         assert item_row["dirty_price_per_100"] is not None
+
+    # Streamed chunked pool execution matches single-call run_batch_valuations byte-for-byte
+    from indenture.batch import BatchItemResult, iter_batch_chunk_valuations
+
+    lean_specs = [replace(item, emit_receipt=False) for item in items]
+    ref_pool = run_batch_valuations(
+        lean_specs,
+        batch_id="REF-STREAM-PARITY",
+        execution_mode=BatchExecutionMode.PROCESS_POOL,
+        workers=2,
+    )
+    streamed_items: list[BatchItemResult] = []
+    for _mode, _workers, ch_res in iter_batch_chunk_valuations(
+        (lean_specs[i : i + 2] for i in range(0, len(lean_specs), 2)),
+        execution_mode=BatchExecutionMode.PROCESS_POOL,
+        workers=2,
+    ):
+        streamed_items.extend(ch_res)
+    assert tuple(streamed_items) == ref_pool.items

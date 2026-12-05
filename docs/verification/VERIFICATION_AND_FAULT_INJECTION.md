@@ -2,7 +2,7 @@
 
 **Product:** Indenture  
 **Scope:** System Invariants (`INV-01`–`INV-12`), Independent Differential Oracles, Adversarial Input Hygiene, and Controlled Defect Injection  
-**Status:** Active and offline-verified across 157 deterministic tests (`make test`, `2026-12-05`)
+**Status:** Active and offline-verified across 186 deterministic Python tests (`pytest -m "not external"`, `88.98%` coverage; plus 27 frontend Vitest tests and 4 Chromium Playwright E2E specs, `2026-12-05`)
 
 ---
 

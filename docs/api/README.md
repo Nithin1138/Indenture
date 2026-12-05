@@ -51,7 +51,7 @@ Compiles the bond term sheet, maps `OrderBookDemandInput` orders through the non
 
 ### `indenture evaluate [--out <path>]`
 
-Executes the self-contained 13-point offline evaluation showcase (`make run`, `PRD §12.3`) in ~`1.7s`.
+Executes the self-contained `13`-check offline evaluation showcase (`make run`, `PRD §12.3`) exercising `20` bond term sheets and `211` traced cash flows in ~`1.7s`.
 
 ## Implemented Python Modules
 

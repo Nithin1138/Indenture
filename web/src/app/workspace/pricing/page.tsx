@@ -64,6 +64,32 @@ export default function BondPricingWorkspacePage() {
   const [apiError, setApiError] = React.useState<IndentureApiError | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
 
+  const validationReqSeqRef = React.useRef(0);
+  const valuationReqSeqRef = React.useRef(0);
+  const validationAbortRef = React.useRef<AbortController | null>(null);
+  const valuationAbortRef = React.useRef<AbortController | null>(null);
+
+  const invalidateValidationRequests = React.useCallback(() => {
+    validationReqSeqRef.current += 1;
+    validationAbortRef.current?.abort();
+    validationAbortRef.current = null;
+    setValidating(false);
+  }, []);
+
+  const invalidateValuationRequests = React.useCallback(() => {
+    valuationReqSeqRef.current += 1;
+    valuationAbortRef.current?.abort();
+    valuationAbortRef.current = null;
+    setCalculating(false);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      validationAbortRef.current?.abort();
+      valuationAbortRef.current?.abort();
+    };
+  }, []);
+
   function focusFieldByPath(fieldPath: string) {
     const normalized = fieldPath.replace(/^termsheet\./, "");
     const el =
@@ -76,6 +102,8 @@ export default function BondPricingWorkspacePage() {
   }
 
   async function handleLoadSampleBond() {
+    invalidateValidationRequests();
+    invalidateValuationRequests();
     setLoadingSampleBond(true);
     setApiError(null);
     setFieldErrors({});
@@ -96,6 +124,7 @@ export default function BondPricingWorkspacePage() {
   }
 
   async function handleLoadSampleMarket() {
+    invalidateValuationRequests();
     setLoadingSampleMarket(true);
     setApiError(null);
     setFieldErrors({});
@@ -119,6 +148,12 @@ export default function BondPricingWorkspacePage() {
   }
 
   async function handleValidateContract() {
+    invalidateValidationRequests();
+    invalidateValuationRequests();
+    const reqId = ++validationReqSeqRef.current;
+    const controller = new AbortController();
+    validationAbortRef.current = controller;
+
     setValidating(true);
     setApiError(null);
     setFieldErrors({});
@@ -126,23 +161,36 @@ export default function BondPricingWorkspacePage() {
     setValuationResult(null);
     try {
       const payload = buildTermSheetPayload(contractForm);
-      const res = await validateTermSheet(payload);
+      const res = await validateTermSheet(payload, controller.signal);
+      if (reqId !== validationReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setValidationResult(res);
       if (res.status === "INVALID") {
         setFieldErrors(mapErrorsToFields(res.errors));
         setAdvancedOpen(true);
       }
     } catch (err) {
+      if (reqId !== validationReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) {
         setApiError(err);
         setFieldErrors(mapErrorsToFields(err.details));
       }
     } finally {
-      setValidating(false);
+      if (reqId === validationReqSeqRef.current) {
+        setValidating(false);
+      }
     }
   }
 
   async function handleCalculateValuation() {
+    invalidateValuationRequests();
+    const reqId = ++valuationReqSeqRef.current;
+    const controller = new AbortController();
+    valuationAbortRef.current = controller;
+
     setCalculating(true);
     setApiError(null);
     setFieldErrors({});
@@ -150,14 +198,20 @@ export default function BondPricingWorkspacePage() {
     try {
       const termsheet = buildTermSheetPayload(contractForm);
       const { market, policy, as_of } = buildMarketAndPolicyPayload(contractForm, marketForm);
-      const res = await priceValuation({
-        termsheet,
-        market,
-        as_of,
-        policy,
-        include_arsc: marketForm.data_type === "YIELD" ? includeArsc : false,
-        include_risk: includeRisk,
-      });
+      const res = await priceValuation(
+        {
+          termsheet,
+          market,
+          as_of,
+          policy,
+          include_arsc: marketForm.data_type === "YIELD" ? includeArsc : false,
+          include_risk: includeRisk,
+        },
+        controller.signal
+      );
+      if (reqId !== valuationReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       setValuationResult(res);
       setValidationResult({
         status: "VALID",
@@ -186,17 +240,24 @@ export default function BondPricingWorkspacePage() {
         /* sessionStorage disabled */
       }
     } catch (err) {
+      if (reqId !== valuationReqSeqRef.current || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof IndentureApiError) {
         setApiError(err);
         setFieldErrors(mapErrorsToFields(err.details));
         setAdvancedOpen(true);
       }
     } finally {
-      setCalculating(false);
+      if (reqId === valuationReqSeqRef.current) {
+        setCalculating(false);
+      }
     }
   }
 
   function handleConfirmReset() {
+    invalidateValidationRequests();
+    invalidateValuationRequests();
     setContractForm(EMPTY_CONTRACT_FORM);
     setMarketForm(EMPTY_MARKET_FORM);
     setValidationResult(null);
@@ -234,6 +295,8 @@ export default function BondPricingWorkspacePage() {
       <ContractForm
         form={contractForm}
         onChange={(updater) => {
+          invalidateValidationRequests();
+          invalidateValuationRequests();
           setContractForm(updater);
           setValidationResult(null);
           setValuationResult(null);
@@ -255,6 +318,7 @@ export default function BondPricingWorkspacePage() {
       <MarketSnapshotForm
         market={marketForm}
         onChange={(updater) => {
+          invalidateValuationRequests();
           setMarketForm(updater);
           setValuationResult(null);
           setApiError(null);
@@ -264,11 +328,13 @@ export default function BondPricingWorkspacePage() {
         loadingSample={loadingSampleMarket}
         includeRisk={includeRisk}
         onIncludeRiskChange={(checked) => {
+          invalidateValuationRequests();
           setIncludeRisk(checked);
           setValuationResult(null);
         }}
         includeArsc={includeArsc}
         onIncludeArscChange={(checked) => {
+          invalidateValuationRequests();
           setIncludeArsc(checked);
           setValuationResult(null);
         }}

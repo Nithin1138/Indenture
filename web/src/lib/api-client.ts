@@ -59,6 +59,9 @@ async function requestJson<T>(
       cache: "no-store",
     });
   } catch (err) {
+    if (init?.signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+      throw err;
+    }
     throw new IndentureApiError(
       "Unable to reach the Indenture API server. Start FastAPI (`uvicorn indenture.api.app:app`) and retry.",
       0,

@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "instrument_id": "FIXTURE-USD-5Y-REG",
+  "estimation_mode": "ORDERBOOK_IMPLIED",
+  "data_provenance": "SYNTHETIC_EXPERIMENT",
+  "price_basis": "DIRTY_PRICE",
+  "quantity_unit": "FACE_AMOUNT",
+  "orders": [
+    {
+      "order_id": "ORD-001",
+      "instrument_id": "FIXTURE-USD-5Y-REG",
+      "quantity": "2000",
+      "quantity_unit": "FACE_AMOUNT",
+      "limit_type": "MINIMUM_YIELD",
+      "limit_value": "0.0490",
+      "valid_from": "2026-03-10T09:00:00+00:00",
+      "valid_until": "2026-03-10T12:00:00+00:00",
+      "source_type": "SYNTHETIC_ORDERBOOK",
+      "is_non_competitive": false
+    },
+    {
+      "order_id": "ORD-002",
+      "instrument_id": "FIXTURE-USD-5Y-REG",
+      "quantity": "3000",
+      "quantity_unit": "FACE_AMOUNT",
+      "limit_type": "MINIMUM_YIELD",
+      "limit_value": "0.0525",
+      "valid_from": "2026-03-10T09:00:00+00:00",
+      "valid_until": "2026-03-10T12:00:00+00:00",
+      "source_type": "SYNTHETIC_ORDERBOOK",
+      "is_non_competitive": false
+    },
+    {
+      "order_id": "ORD-003",
+      "instrument_id": "FIXTURE-USD-5Y-REG",
+      "quantity": "4000",
+      "quantity_unit": "FACE_AMOUNT",
+      "limit_type": "MINIMUM_YIELD",
+      "limit_value": "0.0550",
+      "valid_from": "2026-03-10T09:00:00+00:00",
+      "valid_until": "2026-03-10T12:00:00+00:00",
+      "source_type": "SYNTHETIC_ORDERBOOK",
+      "is_non_competitive": false
+    },
+    {
+      "order_id": "ORD-NC-001",
+      "instrument_id": "FIXTURE-USD-5Y-REG",
+      "quantity": "1000",
+      "quantity_unit": "FACE_AMOUNT",
+      "limit_type": null,
+      "limit_value": null,
+      "valid_from": "2026-03-10T09:00:00+00:00",
+      "valid_until": "2026-03-10T12:00:00+00:00",
+      "source_type": "SYNTHETIC_ORDERBOOK",
+      "is_non_competitive": true
+    }
+  ],
+  "auction": {
+    "supply_quantity": "6000",
+    "auction_method": "UNIFORM_PRICE",
+    "lot_size": "1000",
+    "tie_breaking": "PRO_RATA",
+    "non_competitive_allocation": "CAPPED_PRO_RATA",
+    "non_competitive_cap": "1000",
+    "cut_off_price_floor": null
+  }
+}

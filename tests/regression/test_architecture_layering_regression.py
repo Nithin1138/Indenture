@@ -173,6 +173,9 @@ def test_core_packages_contain_no_float_literals(repo_root: Path) -> None:
         "receipts",
         "replay",
         "research",
+        "batch",
+        "benchmark",
+        "evaluation",
     ):
         pkg_dir = repo_root / "src" / "indenture" / subpkg
         for py_file in pkg_dir.rglob("*.py"):
@@ -263,3 +266,65 @@ def test_strict_schema_models_forbid_bare_scalar_annotations(repo_root: Path) ->
                     f"{model_cls.__name__}.{field_name} uses bare {field_info.annotation!r} "
                     "without strict validator metadata."
                 )
+
+
+@pytest.mark.regression
+def test_batch_layer_isolates_from_research_benchmark_cli_and_network(repo_root: Path) -> None:
+    """Layer-3 batch orchestration must never import cli, research, benchmark, or I/O helpers."""
+    forbidden_roots = {
+        "argparse",
+        "fastapi",
+        "httpx",
+        "requests",
+        "os",
+        "pathlib",
+        "subprocess",
+        "socket",
+        "urllib",
+        "http",
+        "io",
+        "json",
+        "random",
+        "secrets",
+    }
+    forbidden_indenture = {"cli", "research", "benchmark", "evaluation"}
+    batch_dir = repo_root / "src" / "indenture" / "batch"
+    for py_file in batch_dir.rglob("*.py"):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    root = alias.name.split(".")[0]
+                    assert root not in forbidden_roots, (
+                        f"Forbidden import {alias.name} in {py_file}"
+                    )
+            elif isinstance(node, ast.ImportFrom):
+                assert node.level == 0, f"Forbidden relative import in {py_file}"
+                if node.module:
+                    parts = node.module.split(".")
+                    assert parts[0] not in forbidden_roots, (
+                        f"Forbidden import {node.module} in {py_file}"
+                    )
+                    if parts[0] == "indenture" and len(parts) >= 2:
+                        assert parts[1] not in forbidden_indenture, (
+                            f"Forbidden cross-layer import {node.module} in {py_file}"
+                        )
+
+    for layer_name in ("research", "benchmark"):
+        layer_dir = repo_root / "src" / "indenture" / layer_name
+        for py_file in layer_dir.rglob("*.py"):
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        parts = alias.name.split(".")
+                        assert not (parts[0] == "indenture" and parts[1:2] == ["cli"]), (
+                            f"Layer {layer_name} must not import CLI ({alias.name} in {py_file})"
+                        )
+                elif isinstance(node, ast.ImportFrom):
+                    assert node.level == 0, f"Forbidden relative import in {py_file}"
+                    if node.module:
+                        parts = node.module.split(".")
+                        assert not (parts[0] == "indenture" and parts[1:2] == ["cli"]), (
+                            f"Layer {layer_name} must not import CLI ({node.module} in {py_file})"
+                        )

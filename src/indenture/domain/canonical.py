@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Mapping, Sequence
 
 DEFAULT_ENGINE_VERSION = "0.1.0"
+
+_SAFE_ASCII_JSON_RE = re.compile(r"^[\x20\x21\x23-\x5b\x5d-\x7e]*\Z")
 
 _ESCAPES: dict[str, str] = {
     '"': '\\"',
@@ -20,6 +23,8 @@ _ESCAPES: dict[str, str] = {
 
 def _encode_json_string(value: str) -> str:
     """Encode a string identically to ``json.dumps(value, ensure_ascii=True)``."""
+    if _SAFE_ASCII_JSON_RE.match(value) is not None:
+        return f'"{value}"'
     out: list[str] = ['"']
     for ch in value:
         escaped = _ESCAPES.get(ch)

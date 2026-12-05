@@ -8,7 +8,7 @@
 [![Security](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Project Status:** **Reproducible C2D research experiments, ARSC oracle study & ablation suite complete** (canonical contract compiler, convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded intervals, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded solver, risk analytics, forward ARSC certificates & 600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 receipts, version-aware deterministic replay, CLI `validate`/`price`/`replay`/`verify`/`research run`, all 12 named system invariants `INV-01`–`INV-12`, differential/adversarial/fault-injection suites, and verified `H1`–`H5` / `ABL-01`–`ABL-05` research experiments). Batch orchestration, throughput benchmarks, and final submission packaging remain **planned**.
+> **Project Status:** **Release Candidate (`v0.1.0`) — End-to-End Offline Evaluation, Documentation & Submission Complete** (canonical contract compiler, convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded intervals, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded solver, risk analytics, forward ARSC certificates & 600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 receipts, version-aware deterministic replay, full CLI `validate`/`price`/`replay`/`verify`/`demand observed`/`demand orderbook`/`batch`/`benchmark`/`research run`/`evaluate`, committed sample `fixtures/`, all 12 named system invariants `INV-01`–`INV-12`, differential/adversarial/fault-injection suites, verified [EXPERIMENT_RESULTS.md](reports/EXPERIMENT_RESULTS.md) & [BENCHMARK_RESULTS.md](reports/BENCHMARK_RESULTS.md), and 8-section [SUBMISSION.md](SUBMISSION.md)).
 
 ---
 
@@ -39,12 +39,13 @@ Fixed-income valuation pipelines frequently fail not because basic present-value
 - **Separated demand elasticity & auction clearing** (`indenture.demand`): Orthogonal `estimation_mode` (`OBSERVED_PRICE_QUANTITY` vs. `ORDERBOOK_IMPLIED`) and `data_provenance` (`EMPIRICAL` vs. `SYNTHETIC_EXPERIMENT`), two-point midpoint arc elasticity, gated multi-point log-log OLS with comparability & endogeneity caveats, kernel-mapped reservation demand curves without spurious point derivatives at step jumps, yield-to-price chain-rule transformation, explicit `UNIFORM_PRICE` / `MULTIPLE_PRICE` auction clearing with Hamilton lot allocation, and seeded zero-float synthetic generators.
 - **Canonical receipts & deterministic replay** (`indenture.receipts`, `indenture.replay`): Recursive pure-Python canonical JSON serialization, `canonical_output_decimal_str` for high-precision ARSC values, SHA-256 `calculation_hash` over normalized calculation payload + schema/engine/algorithm versions (isolated from `non_deterministic_metadata`), per-stage SHA-256 `stage_hashes` (`contract_hash`, `market_snapshot_hash`, `schedule_hash`, `cashflow_hash`, `valuation_hash`, `arsc_hash`, `verification_hash`), `INV-12` `BLOCKED_ROUNDING_UNRESOLVED` enforcement, and version-aware full-pipeline replay checking `trusted_digest` against tampering (`VERIFIED`, `MISMATCH`, `UNSUPPORTED_VERSION`).
 - **Reproducible research & ablation suite (`indenture.research`, `indenture research run`):** Independent `Fraction`/`Context(prec=120)` oracle, frozen `development` (`20261205`) and `held_out` (`20261206`) scenario corpora, 11 single-factor and factorial C2D perturbations quantifying NIAD and clearing-price shifts (`H1`, `H2`), ARSC vs. fixed-precision `28/50/100/256` against `600`-digit oracle benchmarks (`H3`), synthetic isoelastic/yield-exponential/whale-stress demand recovery (`H4`), and `ABL-01`–`ABL-05` safeguard ablations (`H5`) published in [`reports/EXPERIMENT_RESULTS.md`](reports/EXPERIMENT_RESULTS.md).
+- **Deterministic batch engine & scaling benchmarks (`indenture.batch`, `indenture.benchmark`, `indenture batch`, `indenture benchmark`):** Item-isolated sequential and `spawn` `ProcessPoolExecutor` batch pricing (`INV-11` exact parity, failed items emit no success receipts), per-worker `Decimal` context initialization, `MAX_BATCH_ITEMS=100,000` bounds, calibrated `DEFAULT_PARALLEL_THRESHOLD=250`, and reproducible cold/warm P50/P95/P99 latency, receipt/ARSC overhead, `1..10,000` scaling curves, and `cProfile` hotspot reports published in [`reports/BENCHMARK_RESULTS.md`](reports/BENCHMARK_RESULTS.md).
+- **Offline 13-point evaluation showcase & sample fixtures (`indenture evaluate`, `make run`, `fixtures/`):** Validates 20 diverse instruments, cash-flow traces, clean/dirty reconciliation, price-to-yield round-trips, conformance & ARSC tie-break/midpoint guards, `VERIFIED`/`MISMATCH` receipt replay, both synthetic demand modes, `INV-11` seq/pool parity, and quick benchmarking in `~1.7s` without network access.
+- **Full CLI surface:** Includes `indenture demand observed`, `indenture demand orderbook`, `indenture validate`, `price`, `replay`, `verify`, `batch`, `benchmark`, `research run`, and `evaluate`.
 - **Production-grade CI, security, and release automation** via GitHub Actions (SHA-pinned third-party actions, least-privilege tokens, Ruff lint/format, `mypy --strict`, pytest suites with coverage, `pip-audit`, Dependabot, and version-tag distribution packaging).
 - **Containerized build definition** (`Dockerfile`) and unified local/CI command runner (`Makefile`).
 
-### Planned
-
-- **Batch orchestration, scaling benchmarks & submission packaging** (*Planned*): Deterministic batch CLI (`indenture batch`), throughput/multiprocessing break-even benchmarks (`indenture benchmark`), and final submission synthesis (`SUBMISSION.md`).
+*(No deferred Release 1 features remain unimplemented; see [`docs/product/SCOPE_AND_LIMITATIONS.md`](docs/product/SCOPE_AND_LIMITATIONS.md) for explicit domain exclusions such as FRNs, callable bonds, and Release 1.1 enhancements.)*
 
 ---
 
@@ -118,15 +119,30 @@ uv sync --locked --all-groups --no-editable
 
 ## Local Execution
 
-Run the currently available CLI entrypoint without external network access:
+Run the offline 13-point end-to-end evaluation showcase without external network access (`~1.7s`, well within the `180s` evaluation budget):
 
 ```bash
 make run
 # Equivalent direct command:
-uv run --locked --no-editable indenture status
+uv run --locked --no-editable indenture evaluate
 ```
 
-Expected output prints a deterministic JSON status summary (`product`, `package`, `version`, `status`, `python_version`, `note`). You can also inspect CLI options via:
+Sample synthetic fixtures under [`fixtures/`](fixtures/README.md) can also exercise every CLI workflow directly:
+
+```bash
+uv run --locked --no-editable indenture price \
+  --termsheet fixtures/bonds/regular_usd_5y.json \
+  --market fixtures/market/regular_usd_yield.json \
+  --as-of 2026-03-10T10:30:00+00:00 \
+  --policy fixtures/policy/explicit_market_policy.json \
+  --include-arsc --include-risk
+uv run --locked --no-editable indenture demand observed --input fixtures/demand/observed_sample.json
+uv run --locked --no-editable indenture demand orderbook \
+  --termsheet fixtures/bonds/regular_usd_5y.json \
+  --input fixtures/demand/orderbook_sample.json
+```
+
+Inspect CLI help and installed version metadata via:
 
 ```bash
 uv run --locked --no-editable indenture --help
@@ -164,6 +180,9 @@ make test-adversarial    # Oversized, malformed, type-confused & extreme boundar
 make test-fault-injection # Controlled defect injection & mutant detection matrix
 make test-regression     # Governance and layering regression tests
 make test-research       # C2D, ARSC, demand recovery, ablation & CLI research tests
+make test-concurrency    # Sequential vs process-pool INV-11 parity & error isolation tests
+make test-benchmark      # Latency percentiles, scaling parity & cProfile harness tests
+make bench               # Full standard benchmark suite (1..10,000 bonds) -> experiments/output/
 make test                # Full deterministic suite + coverage XML/JUnit XML
 make audit             # Dependency vulnerability scan (pip-audit)
 make build             # Build wheel/sdist and run twine metadata checks
@@ -194,7 +213,7 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 
 ## Known Limitations
 
-- **Current implementation scope:** Current modules provide strict input schemas, typed domain errors, canonical contract compilation, CLI validation/pricing/replay/research (`indenture status`, `indenture validate`, `indenture price`, `indenture replay`, `indenture verify`, `indenture research run`), versioned convention/calendar registries, six day-count implementations, schedule compilation, Decimal numerical policy, outward-rounded intervals, market-data trust gates and immutable snapshots, contractual cash-flow generation, baseline periodic-compounding yield pricing, safeguarded price-to-yield solving, risk sensitivities, forward ARSC stability certificates and high-precision reference comparisons, separated observed/order-book demand analytics, canonical SHA-256 evidence receipts with deterministic replay, and reproducible C2D/ARSC/demand/ablation experiments. Batch CLI orchestration, throughput benchmarks, and final submission packaging are **not yet implemented**.
+- **Current implementation scope:** Current modules implement all Release 1 specifications including strict schemas, contract compiler, conventions/calendars/day counts, schedules, Decimal intervals/ARSC, trust gate, cash-flow/pricer/solver/risk, separated observed/order-book demand & CLI, receipts/replay, reproducible C2D/ablation research, sequential/`spawn` batch orchestration & `cProfile` benchmarks, committed sample fixtures, 13-point offline `make run` evaluation, and [SUBMISSION.md](SUBMISSION.md). Local Docker Desktop daemon & registry TLS were unavailable during host runs, so container `CMD ["evaluate"]` image builds/digests remain ready for execution in a Docker-enabled environment.
 - **Instrument scope (when implemented):** Release 1 targets fixed-rate bullet bonds and zero-coupon bonds under explicit conventions. Floating-rate notes, callable/putable bonds, inflation-linked bonds, and live market-data feeds are explicitly out of scope.
 - **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. The SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
 

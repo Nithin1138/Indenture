@@ -1,0 +1,41 @@
+{
+  "policy_id": "EVAL_EXPLICIT_POLICY",
+  "policy_version": "1.0",
+  "instrument_profile": "fixed_rate_and_zcb_evaluation",
+  "max_clock_skew_seconds": 5,
+  "require_policy_metadata_match": true,
+  "allow_exact_duplicate_dedup": true,
+  "allow_warn_outcomes": true,
+  "rules_by_type": {
+    "YIELD": {
+      "warn_max_age_seconds": 120,
+      "reject_max_age_seconds": 600,
+      "allowed_units": ["DECIMAL_ANNUAL_YIELD"],
+      "warn_min_value": "-0.05",
+      "warn_max_value": "0.25",
+      "reject_min_value": "-0.15",
+      "reject_max_value": "0.50",
+      "max_abs_deviation_from_peer_median": "0.05"
+    },
+    "CLEAN_PRICE": {
+      "warn_max_age_seconds": 120,
+      "reject_max_age_seconds": 600,
+      "allowed_units": ["PER_100_FACE"],
+      "warn_min_value": "10",
+      "warn_max_value": "250",
+      "reject_min_value": "0.0001",
+      "reject_max_value": "1000",
+      "max_abs_deviation_from_peer_median": "10"
+    },
+    "DIRTY_PRICE": {
+      "warn_max_age_seconds": 120,
+      "reject_max_age_seconds": 600,
+      "allowed_units": ["PER_100_FACE"],
+      "warn_min_value": "10",
+      "warn_max_value": "250",
+      "reject_min_value": "0.0001",
+      "reject_max_value": "1000",
+      "max_abs_deviation_from_peer_median": "10"
+    }
+  }
+}

@@ -13,17 +13,36 @@ from datetime import datetime
 from pathlib import Path
 
 from indenture import PROJECT_STATUS, __version__
+from indenture.batch import (
+    DEFAULT_PARALLEL_THRESHOLD,
+    BatchExecutionMode,
+    parse_batch_manifest_mapping,
+    run_batch_valuations,
+)
+from indenture.benchmark import (
+    benchmark_to_canonical_dict,
+    render_benchmark_markdown,
+    run_benchmark_suite,
+)
 from indenture.cashflows import generate_cash_flows
 from indenture.compiler import compile_term_sheet
 from indenture.conventions import DEFAULT_CALENDAR_REGISTRY
-from indenture.domain.decimals import parse_strict_decimal
+from indenture.demand import (
+    build_orderbook_demand_curve,
+    clear_order_book_auction,
+    estimate_log_log_elasticity,
+    estimate_two_point_arc_elasticity,
+)
+from indenture.domain.decimals import canonical_output_decimal_str
 from indenture.domain.enums import MarketDataType, ReplayOutcome
 from indenture.domain.errors import ErrorCode, ErrorDetail, IndentureError
+from indenture.evaluation import run_evaluation_showcase
 from indenture.marketdata import (
     DEFAULT_QUOTE_UNIT_COMPATIBILITY,
     DataTypeRulePolicy,
     MarketQualityPolicy,
     build_validated_snapshot,
+    parse_quality_policy_mapping,
 )
 from indenture.pricing import value_bond_from_snapshot
 from indenture.receipts import build_valuation_receipt
@@ -35,34 +54,15 @@ from indenture.research import (
 )
 from indenture.risk import calculate_risk_metrics
 from indenture.schedule import compile_schedule
-from indenture.schema import MarketSnapshotInput, parse_market_snapshot
+from indenture.schema import (
+    MarketSnapshotInput,
+    parse_market_snapshot,
+    parse_observed_demand,
+    parse_orderbook_demand,
+)
 
 _MAX_INPUT_BYTES = 5 * 1024 * 1024  # 5 MiB input cap for untrusted JSON files
 _SHA256_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$", re.ASCII)
-_REQUIRED_POLICY_KEYS = frozenset(
-    {
-        "policy_id",
-        "policy_version",
-        "instrument_profile",
-        "rules_by_type",
-        "max_clock_skew_seconds",
-        "require_policy_metadata_match",
-        "allow_exact_duplicate_dedup",
-        "allow_warn_outcomes",
-    }
-)
-_REQUIRED_RULE_KEYS = frozenset(
-    {
-        "warn_max_age_seconds",
-        "reject_max_age_seconds",
-        "allowed_units",
-        "warn_min_value",
-        "warn_max_value",
-        "reject_min_value",
-        "reject_max_value",
-        "max_abs_deviation_from_peer_median",
-    }
-)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -177,6 +177,105 @@ def build_parser() -> argparse.ArgumentParser:
         "--out-dir",
         help="Optional directory path to write raw_results.json and EXPERIMENT_RESULTS.md.",
     )
+
+    batch_parser = subparsers.add_parser(
+        "batch",
+        help="Execute deterministic sequential or process-pool batch bond valuations.",
+    )
+    batch_parser.add_argument(
+        "--manifest",
+        required=True,
+        help="Path to JSON batch manifest file.",
+    )
+    batch_parser.add_argument(
+        "--mode",
+        choices=[m.value for m in BatchExecutionMode],
+        default=BatchExecutionMode.AUTO.value,
+        help="Execution mode (AUTO, SEQUENTIAL, or PROCESS_POOL).",
+    )
+    batch_parser.add_argument(
+        "--workers",
+        type=int,
+        default=4,
+        help="Maximum worker count when process pool is active.",
+    )
+    batch_parser.add_argument(
+        "--parallel-threshold",
+        type=int,
+        default=DEFAULT_PARALLEL_THRESHOLD,
+        help="Minimum item count for AUTO mode to dispatch ProcessPoolExecutor.",
+    )
+    batch_parser.add_argument(
+        "--out",
+        help="Optional output file path to write canonical batch results JSON.",
+    )
+
+    bench_parser = subparsers.add_parser(
+        "benchmark",
+        help="Measure latency percentiles, throughput, break-even batch size, and hotspots.",
+    )
+    bench_parser.add_argument(
+        "--profile",
+        choices=["quick", "standard"],
+        default="standard",
+        help="Benchmark sweep size profile ('quick' or 'standard').",
+    )
+    bench_parser.add_argument(
+        "--workers",
+        type=int,
+        help="Explicit worker count for process-pool scaling benchmarks.",
+    )
+    bench_parser.add_argument(
+        "--include-100k",
+        action="store_true",
+        help="Include N=100,000 batch point in standard scaling sweep.",
+    )
+    bench_parser.add_argument(
+        "--out-dir",
+        help="Optional directory to write raw_benchmark_results.json and BENCHMARK_RESULTS.md.",
+    )
+
+    demand_parser = subparsers.add_parser(
+        "demand",
+        help="Run separated observed or order-book demand elasticity pipelines.",
+    )
+    demand_sub = demand_parser.add_subparsers(dest="demand_mode")
+    dem_obs_parser = demand_sub.add_parser(
+        "observed",
+        help="Estimate price elasticity from observed price/quantity samples.",
+    )
+    dem_obs_parser.add_argument(
+        "--input",
+        required=True,
+        help="Path to ObservedDemandInput JSON manifest.",
+    )
+    dem_obs_parser.add_argument("--out", help="Optional output file path.")
+
+    dem_ob_parser = demand_sub.add_parser(
+        "orderbook",
+        help="Build stepwise reservation demand curve and optional auction clearing.",
+    )
+    dem_ob_parser.add_argument(
+        "--termsheet",
+        required=True,
+        help="Path to bond JSON term-sheet file.",
+    )
+    dem_ob_parser.add_argument(
+        "--input",
+        required=True,
+        help="Path to OrderBookDemandInput JSON manifest.",
+    )
+    dem_ob_parser.add_argument(
+        "--as-of",
+        help="Optional timezone-aware ISO-8601 timestamp to filter active order windows.",
+    )
+    dem_ob_parser.add_argument("--out", help="Optional output file path.")
+
+    eval_parser = subparsers.add_parser(
+        "evaluate",
+        help="Run offline 13-point end-to-end verification and mini-benchmark showcase.",
+    )
+    eval_parser.add_argument("--out", help="Optional output file path.")
     return parser
 
 
@@ -191,8 +290,9 @@ def format_status_payload() -> dict[str, str]:
             f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
         ),
         "note": (
-            "Contract compiler, conventions, schedule, trust gate, cash-flow, pricing, "
-            "solver, risk, ARSC, demand, canonical receipts, and replay engines active."
+            "Full evaluation showcase, compiler, conventions, schedule, trust gate, cash-flow, "
+            "pricing, solver, risk, ARSC, demand, canonical receipts, replay, batch, and "
+            "benchmark engines active."
         ),
     }
 
@@ -300,7 +400,11 @@ def _load_json_object(path_str: str, *, field_path: str = "termsheet") -> dict[s
 
 def _write_canonical_output(path_str: str, content: str) -> None:
     out_path = Path(path_str)
-    if out_path.is_symlink() or (out_path.exists() and out_path.is_dir()):
+    if (
+        out_path.is_symlink()
+        or out_path.parent.is_symlink()
+        or (out_path.exists() and not out_path.is_file())
+    ):
         raise IndentureError(
             [
                 ErrorDetail(
@@ -311,9 +415,23 @@ def _write_canonical_output(path_str: str, content: str) -> None:
                 )
             ]
         )
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(out_path, flags, 0o644)
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            os.close(fd)
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INPUT_FILE_ERROR,
+                        field_path="out",
+                        message=f"Refusing to write to non-regular file '{path_str}'.",
+                        remediation="Provide a regular file path for --out.",
+                    )
+                ]
+            )
+        os.ftruncate(fd, 0)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(content + "\n")
     except OSError as exc:
@@ -408,195 +526,7 @@ def _parse_market_observations(raw_market: dict[str, object]) -> list[MarketSnap
 
 
 def _parse_quality_policy_json(raw: dict[str, object]) -> MarketQualityPolicy:
-    missing_top = sorted(_REQUIRED_POLICY_KEYS - set(raw.keys()))
-    extra_top = sorted(set(raw.keys()) - _REQUIRED_POLICY_KEYS)
-    if missing_top or extra_top:
-        raise IndentureError(
-            [
-                ErrorDetail(
-                    code=ErrorCode.MISSING_REQUIRED_TERM
-                    if missing_top
-                    else ErrorCode.INVALID_INPUT_TYPE,
-                    field_path="policy",
-                    message=(
-                        f"MarketQualityPolicy keys must match schema cleanly "
-                        f"(missing={missing_top}, extra={extra_top})."
-                    ),
-                    remediation="Supply all explicit MarketQualityPolicy fields with no extras.",
-                )
-            ]
-        )
-
-    def _req_str(mapping: Mapping[str, object], key: str, path: str) -> str:
-        val = mapping[key]
-        if not isinstance(val, str) or not val.strip():
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=path,
-                        message=f"Field '{path}' must be a non-empty string.",
-                        remediation=f"Supply an explicit non-empty string for {path}.",
-                    )
-                ]
-            )
-        return val.strip()
-
-    def _req_bool(mapping: Mapping[str, object], key: str, path: str) -> bool:
-        val = mapping[key]
-        if not isinstance(val, bool):
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=path,
-                        message=f"Field '{path}' must be a strict boolean.",
-                        remediation=f"Supply JSON true or false for {path}.",
-                    )
-                ]
-            )
-        return val
-
-    def _req_int(mapping: Mapping[str, object], key: str, path: str) -> int:
-        val = mapping[key]
-        if isinstance(val, bool) or not isinstance(val, int):
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=path,
-                        message=f"Field '{path}' must be a strict integer.",
-                        remediation=f"Supply an integer value for {path}.",
-                    )
-                ]
-            )
-        return val
-
-    rules_raw = raw["rules_by_type"]
-    if not isinstance(rules_raw, Mapping) or not rules_raw:
-        raise IndentureError(
-            [
-                ErrorDetail(
-                    code=ErrorCode.MISSING_REQUIRED_TERM,
-                    field_path="policy.rules_by_type",
-                    message="MarketQualityPolicy JSON must define non-empty 'rules_by_type'.",
-                    remediation="Define rules keyed by MarketDataType (e.g. YIELD, CLEAN_PRICE).",
-                )
-            ]
-        )
-
-    def _opt_dec(val: object, path: str) -> object:
-        if val is None:
-            return None
-        if isinstance(val, bool) or not isinstance(val, (str, int)):
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=path,
-                        message=f"Expected strict string or integer Decimal for '{path}'.",
-                        remediation="Encode numeric policy bounds as JSON strings (no floats).",
-                    )
-                ]
-            )
-        return parse_strict_decimal(val, field_path=path)
-
-    rules: dict[MarketDataType, DataTypeRulePolicy] = {}
-    for dtype_str, rule_obj in rules_raw.items():
-        try:
-            dtype = MarketDataType(dtype_str)
-        except ValueError as exc:
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path="policy.rules_by_type",
-                        message=f"Unsupported MarketDataType {dtype_str!r}.",
-                        remediation="Use YIELD, CLEAN_PRICE, DIRTY_PRICE, or DISCOUNT_FACTOR.",
-                    )
-                ]
-            ) from exc
-        if not isinstance(rule_obj, Mapping):
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=f"policy.rules_by_type.{dtype_str}",
-                        message="Rule entry must be a JSON object.",
-                        remediation="Supply explicit staleness and unit rule fields.",
-                    )
-                ]
-            )
-        missing_rule = sorted(_REQUIRED_RULE_KEYS - set(rule_obj.keys()))
-        extra_rule = sorted(set(rule_obj.keys()) - _REQUIRED_RULE_KEYS)
-        if missing_rule or extra_rule:
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.MISSING_REQUIRED_TERM
-                        if missing_rule
-                        else ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=f"policy.rules_by_type.{dtype_str}",
-                        message=(
-                            f"Rule keys for {dtype_str} must match schema cleanly "
-                            f"(missing={missing_rule}, extra={extra_rule})."
-                        ),
-                        remediation=(
-                            "Specify all rule fields explicitly (use null for unset bounds)."
-                        ),
-                    )
-                ]
-            )
-        units_raw = rule_obj["allowed_units"]
-        if not isinstance(units_raw, list) or not all(isinstance(u, str) for u in units_raw):
-            raise IndentureError(
-                [
-                    ErrorDetail(
-                        code=ErrorCode.INVALID_INPUT_TYPE,
-                        field_path=f"policy.rules_by_type.{dtype_str}.allowed_units",
-                        message="allowed_units must be a list of non-empty unit strings.",
-                        remediation="Provide explicit unit strings.",
-                    )
-                ]
-            )
-        rules[dtype] = DataTypeRulePolicy(
-            warn_max_age_seconds=_req_int(
-                rule_obj,
-                "warn_max_age_seconds",
-                f"policy.rules_by_type.{dtype_str}.warn_max_age_seconds",
-            ),
-            reject_max_age_seconds=_req_int(
-                rule_obj,
-                "reject_max_age_seconds",
-                f"policy.rules_by_type.{dtype_str}.reject_max_age_seconds",
-            ),
-            allowed_units=frozenset(units_raw),
-            warn_min_value=_opt_dec(rule_obj["warn_min_value"], "warn_min_value"),  # type: ignore[arg-type]
-            warn_max_value=_opt_dec(rule_obj["warn_max_value"], "warn_max_value"),  # type: ignore[arg-type]
-            reject_min_value=_opt_dec(rule_obj["reject_min_value"], "reject_min_value"),  # type: ignore[arg-type]
-            reject_max_value=_opt_dec(rule_obj["reject_max_value"], "reject_max_value"),  # type: ignore[arg-type]
-            max_abs_deviation_from_peer_median=_opt_dec(
-                rule_obj["max_abs_deviation_from_peer_median"],
-                "max_abs_deviation_from_peer_median",
-            ),  # type: ignore[arg-type]
-        )
-
-    return MarketQualityPolicy(
-        policy_id=_req_str(raw, "policy_id", "policy.policy_id"),
-        policy_version=_req_str(raw, "policy_version", "policy.policy_version"),
-        instrument_profile=_req_str(raw, "instrument_profile", "policy.instrument_profile"),
-        rules_by_type=rules,
-        max_clock_skew_seconds=_req_int(
-            raw, "max_clock_skew_seconds", "policy.max_clock_skew_seconds"
-        ),
-        require_policy_metadata_match=_req_bool(
-            raw, "require_policy_metadata_match", "policy.require_policy_metadata_match"
-        ),
-        allow_exact_duplicate_dedup=_req_bool(
-            raw, "allow_exact_duplicate_dedup", "policy.allow_exact_duplicate_dedup"
-        ),
-        allow_warn_outcomes=_req_bool(raw, "allow_warn_outcomes", "policy.allow_warn_outcomes"),
-    )
+    return parse_quality_policy_mapping(raw)
 
 
 def _resolve_cli_policy(
@@ -816,22 +746,27 @@ def _handle_verify_or_replay(args: argparse.Namespace, *, allow_out: bool) -> in
     return 0 if result.outcome == ReplayOutcome.VERIFIED else 1
 
 
+def _validate_out_dir_arg(out_dir_raw: object) -> Path | None:
+    if out_dir_raw is None:
+        return None
+    out_dir = Path(str(out_dir_raw))
+    if out_dir.is_symlink() or (out_dir.exists() and not out_dir.is_dir()):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INPUT_FILE_ERROR,
+                    field_path="out_dir",
+                    message=f"Refusing non-directory or symlink --out-dir '{out_dir}'.",
+                    remediation="Provide a regular directory path for --out-dir.",
+                )
+            ]
+        )
+    return out_dir
+
+
 def _handle_research_run(args: argparse.Namespace) -> int:
     try:
-        out_dir: Path | None = None
-        if args.out_dir is not None:
-            out_dir = Path(str(args.out_dir))
-            if out_dir.is_symlink() or (out_dir.exists() and not out_dir.is_dir()):
-                raise IndentureError(
-                    [
-                        ErrorDetail(
-                            code=ErrorCode.INPUT_FILE_ERROR,
-                            field_path="out_dir",
-                            message=f"Refusing non-directory or symlink --out-dir '{out_dir}'.",
-                            remediation="Provide a regular directory path for --out-dir.",
-                        )
-                    ]
-                )
+        out_dir = _validate_out_dir_arg(args.out_dir)
         suite = run_all_research_experiments()
         canonical_payload = suite_to_canonical_dict(suite)
         report_md = render_markdown_report(suite)
@@ -864,6 +799,251 @@ def _handle_research_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_batch(args: argparse.Namespace) -> int:
+    try:
+        out_path_str = _preflight_out_file(args.out)
+        raw_manifest = _load_json_object(str(args.manifest), field_path="manifest")
+        batch_id, items = parse_batch_manifest_mapping(raw_manifest)
+        result = run_batch_valuations(
+            items,
+            batch_id=batch_id,
+            execution_mode=BatchExecutionMode(str(args.mode)),
+            workers=args.workers,
+            parallel_threshold=args.parallel_threshold,
+        )
+        out_payload = result.to_canonical_dict()
+        if out_path_str is not None:
+            _write_canonical_output(out_path_str, json.dumps(out_payload, indent=2, sort_keys=True))
+    except IndentureError as exc:
+        err_payload = {
+            "status": "ERROR",
+            "errors": [detail.to_dict() for detail in exc.details],
+        }
+        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        return 1
+
+    print(json.dumps(out_payload, indent=2, sort_keys=True))
+    return 0 if result.failed_count == 0 else 2
+
+
+def _handle_benchmark(args: argparse.Namespace) -> int:
+    try:
+        out_dir = _validate_out_dir_arg(args.out_dir)
+        workers_arg: int | None = args.workers
+        if workers_arg is not None and (workers_arg < 1 or workers_arg > 16):
+            raise IndentureError(
+                [
+                    ErrorDetail(
+                        code=ErrorCode.INVALID_INPUT_TYPE,
+                        field_path="workers",
+                        message="workers must be between 1 and 16.",
+                        remediation="Pass --workers in [1, 16].",
+                    )
+                ]
+            )
+        suite = run_benchmark_suite(
+            profile=str(args.profile),
+            workers=workers_arg,
+            include_100k=bool(args.include_100k),
+        )
+        canonical_payload = benchmark_to_canonical_dict(suite)
+        report_md = render_benchmark_markdown(suite)
+        if out_dir is not None:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            _write_canonical_output(
+                str(out_dir / "raw_benchmark_results.json"),
+                json.dumps(canonical_payload, indent=2, sort_keys=True),
+            )
+            _write_canonical_output(str(out_dir / "BENCHMARK_RESULTS.md"), report_md)
+    except IndentureError as exc:
+        err_payload = {
+            "status": "ERROR",
+            "errors": [detail.to_dict() for detail in exc.details],
+        }
+        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        return 1
+
+    summary_out = {
+        "status": "COMPLETED",
+        "profile": suite.profile,
+        "environment": canonical_payload["environment"],
+        "pool_startup_overhead_ms": canonical_payload["pool_startup_overhead_ms"],
+        "empirical_break_even_batch_size": suite.empirical_break_even_batch_size,
+        "scaling_curve": canonical_payload["scaling_curve"],
+        "cprofile_hotspots": canonical_payload["cprofile_hotspots"],
+    }
+    print(json.dumps(summary_out, indent=2, sort_keys=True))
+    return 0
+
+
+def _preflight_out_file(out_arg: object) -> str | None:
+    if out_arg is None:
+        return None
+    out_str = str(out_arg)
+    out_p = Path(out_str)
+    if out_p.is_symlink() or out_p.parent.is_symlink() or (out_p.exists() and not out_p.is_file()):
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INPUT_FILE_ERROR,
+                    field_path="out",
+                    message=f"Refusing to write to symlink or non-regular path '{out_str}'.",
+                    remediation="Provide a regular file path for --out.",
+                )
+            ]
+        )
+    return out_str
+
+
+def _handle_demand_observed(args: argparse.Namespace) -> int:
+    try:
+        out_path_str = _preflight_out_file(args.out)
+        raw = _load_json_object(str(args.input), field_path="input")
+        obs_input = parse_observed_demand(raw)
+        if len(obs_input.observations) == 2:
+            arc_res = estimate_two_point_arc_elasticity(obs_input)
+            out_payload: dict[str, object] = {
+                "status": "VALID",
+                "method": "two_point_midpoint_arc",
+                "instrument_id": arc_res.instrument_id,
+                "estimation_mode": arc_res.estimation_mode.value,
+                "data_provenance": arc_res.data_provenance.value,
+                "provenance_label": arc_res.provenance_label,
+                "price_basis": arc_res.price_basis.value,
+                "quantity_unit": arc_res.quantity_unit,
+                "signed_elasticity": canonical_output_decimal_str(arc_res.signed_elasticity),
+                "abs_elasticity": canonical_output_decimal_str(arc_res.abs_elasticity),
+                "warnings": list(arc_res.warnings),
+            }
+        else:
+            ols_res = estimate_log_log_elasticity(obs_input)
+            out_payload = {
+                "status": "VALID",
+                "method": "gated_log_log_ols",
+                "instrument_id": ols_res.instrument_id,
+                "estimation_mode": ols_res.estimation_mode.value,
+                "data_provenance": ols_res.data_provenance.value,
+                "provenance_label": ols_res.provenance_label,
+                "price_basis": ols_res.price_basis.value,
+                "quantity_unit": ols_res.quantity_unit,
+                "sample_size": ols_res.sample_size,
+                "distinct_price_count": ols_res.distinct_price_count,
+                "estimated_elasticity": canonical_output_decimal_str(ols_res.estimated_elasticity),
+                "r_squared": canonical_output_decimal_str(ols_res.r_squared),
+                "ci_95_lower_normal": canonical_output_decimal_str(ols_res.ci_95_lower_normal),
+                "ci_95_upper_normal": canonical_output_decimal_str(ols_res.ci_95_upper_normal),
+                "caveats": list(ols_res.caveats),
+            }
+        if out_path_str is not None:
+            _write_canonical_output(out_path_str, json.dumps(out_payload, indent=2, sort_keys=True))
+    except IndentureError as exc:
+        err_payload = {
+            "status": "ERROR",
+            "errors": [detail.to_dict() for detail in exc.details],
+        }
+        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        return 1
+    print(json.dumps(out_payload, indent=2, sort_keys=True))
+    return 0
+
+
+def _handle_demand_orderbook(args: argparse.Namespace) -> int:
+    try:
+        out_path_str = _preflight_out_file(args.out)
+        raw_ts = _load_json_object(str(args.termsheet), field_path="termsheet")
+        compiled = compile_term_sheet(raw_ts)
+        contract = compiled.contract
+        sched_cal = DEFAULT_CALENDAR_REGISTRY.get(
+            contract.schedule.calendar_id, contract.schedule.calendar_version
+        )
+        settle_cal = (
+            DEFAULT_CALENDAR_REGISTRY.get(
+                contract.settlement.settlement_calendar_id,
+                contract.schedule.calendar_version,
+            )
+            if contract.settlement.settlement_calendar_id is not None
+            else None
+        )
+        sched = compile_schedule(contract, sched_cal, settle_cal)
+        ledger = generate_cash_flows(contract, sched)
+        as_of_dt = _parse_as_of(str(args.as_of)) if args.as_of is not None else None
+        raw_book = _load_json_object(str(args.input), field_path="input")
+        ob_input = parse_orderbook_demand(raw_book)
+        curve = build_orderbook_demand_curve(contract, sched, ledger, ob_input, as_of=as_of_dt)
+        auction_summary: dict[str, object] | None = None
+        if ob_input.auction is not None:
+            clr = clear_order_book_auction(contract, sched, ledger, ob_input, as_of=as_of_dt)
+            auction_summary = {
+                "auction_method": clr.auction_method.value,
+                "tie_breaking": clr.tie_breaking.value,
+                "non_competitive_allocated": canonical_output_decimal_str(
+                    clr.non_competitive_allocated
+                ),
+                "competitive_allocated": canonical_output_decimal_str(clr.competitive_allocated),
+                "total_allocated": canonical_output_decimal_str(clr.total_allocated),
+                "clearing_price_per_100": (
+                    canonical_output_decimal_str(clr.clearing_price_per_100)
+                    if clr.clearing_price_per_100 is not None
+                    else None
+                ),
+                "is_undersubscribed": clr.is_undersubscribed,
+                "warnings": list(clr.warnings),
+            }
+        out_payload: dict[str, object] = {
+            "status": "VALID",
+            "instrument_id": curve.instrument_id,
+            "estimation_mode": curve.estimation_mode.value,
+            "data_provenance": curve.data_provenance.value,
+            "provenance_label": curve.provenance_label,
+            "price_basis": curve.price_basis.value,
+            "quantity_unit": curve.quantity_unit,
+            "is_step_function": curve.is_step_function,
+            "point_derivative_exists": curve.point_derivative_exists,
+            "steps_count": len(curve.steps),
+            "steps": [
+                {
+                    "price_threshold_per_100": canonical_output_decimal_str(
+                        st.price_threshold_per_100
+                    ),
+                    "cumulative_quantity": canonical_output_decimal_str(st.cumulative_quantity),
+                    "marginal_quantity_at_threshold": canonical_output_decimal_str(
+                        st.marginal_quantity_at_threshold
+                    ),
+                }
+                for st in curve.steps
+            ],
+            "auction": auction_summary,
+        }
+        if out_path_str is not None:
+            _write_canonical_output(out_path_str, json.dumps(out_payload, indent=2, sort_keys=True))
+    except IndentureError as exc:
+        err_payload = {
+            "status": "ERROR",
+            "errors": [detail.to_dict() for detail in exc.details],
+        }
+        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        return 1
+    print(json.dumps(out_payload, indent=2, sort_keys=True))
+    return 0
+
+
+def _handle_evaluate(args: argparse.Namespace) -> int:
+    try:
+        out_path_str = _preflight_out_file(args.out)
+        summary = run_evaluation_showcase()
+        if out_path_str is not None:
+            _write_canonical_output(out_path_str, json.dumps(summary, indent=2, sort_keys=True))
+    except IndentureError as exc:
+        err_payload = {
+            "status": "ERROR",
+            "errors": [detail.to_dict() for detail in exc.details],
+        }
+        print(json.dumps(err_payload, indent=2, sort_keys=True))
+        return 1
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0 if summary.get("status") == "PASS" else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Execute the Indenture CLI and return an OS exit code."""
     parser = build_parser()
@@ -887,6 +1067,22 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "research" and getattr(args, "research_command", None) == "run":
         return _handle_research_run(args)
+
+    if args.command == "batch":
+        return _handle_batch(args)
+
+    if args.command == "benchmark":
+        return _handle_benchmark(args)
+
+    if args.command == "demand":
+        d_mode = getattr(args, "demand_mode", None)
+        if d_mode == "observed":
+            return _handle_demand_observed(args)
+        if d_mode == "orderbook":
+            return _handle_demand_orderbook(args)
+
+    if args.command == "evaluate":
+        return _handle_evaluate(args)
 
     parser.print_help()
     return 0

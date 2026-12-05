@@ -1,0 +1,354 @@
+{
+  "manifest_version": "1.0",
+  "batch_id": "SAMPLE-BATCH-01",
+  "items": [
+    {
+      "item_id": "BENCH-ITEM-000000",
+      "termsheet": {
+        "schema_version": "1.0",
+        "instrument_id": "BENCH-REG-USD-5Y",
+        "instrument_type": "FIXED_RATE_BULLET",
+        "currency": "USD",
+        "face_value_per_unit": "1000.00",
+        "coupon_rate": "0.0550",
+        "coupon_frequency_per_year": 2,
+        "issue_date": "2025-01-15",
+        "accrual_start_date": "2025-01-15",
+        "first_coupon_date": null,
+        "last_coupon_date": null,
+        "maturity_date": "2030-01-15",
+        "accrual_day_count": "30_360_US_NASD",
+        "schedule": {
+          "calendar_id": "WEEKEND_ONLY",
+          "calendar_version": "2026.1",
+          "business_day_convention": "UNADJUSTED",
+          "roll_convention": "DAY_15",
+          "end_of_month": false,
+          "generation_direction": "BACKWARD",
+          "stub_rule": "NONE"
+        },
+        "settlement": {
+          "trade_date": null,
+          "settlement_date": "2026-03-10",
+          "settlement_lag_business_days": null,
+          "settlement_calendar_id": null
+        },
+        "yield_convention": {
+          "method": "NOMINAL_PERIODIC",
+          "compounding_frequency_per_year": 2,
+          "time_basis": "30_360_US_NASD"
+        },
+        "quote": {
+          "basis": "PER_100_FACE",
+          "tick": "0.0001",
+          "rounding_mode": "ROUND_HALF_EVEN"
+        },
+        "provenance": {
+          "term_sheet_source": "benchmark_fixture_corpus",
+          "source_reference": "benchmark/BENCH-REG-USD-5Y.json"
+        }
+      },
+      "market": {
+        "snapshot_schema_version": "1.0",
+        "snapshot_id": "OBS-BENCH-REG",
+        "instrument_id": "BENCH-REG-USD-5Y",
+        "observed_at": "2026-03-10T10:29:45+00:00",
+        "received_at": "2026-03-10T10:29:50+00:00",
+        "data_type": "YIELD",
+        "value": "0.0525",
+        "unit": "DECIMAL_ANNUAL_YIELD",
+        "currency": "USD",
+        "source": "BENCHMARK_SYNTH_FEED",
+        "quality_metadata": {
+          "is_synthetic": true,
+          "quality_policy_id": "BENCH_POLICY",
+          "quality_policy_version": "1.0"
+        }
+      },
+      "as_of": "2026-03-10T10:30:00+00:00",
+      "quality_policy": {
+        "policy_id": "BENCH_POLICY",
+        "policy_version": "1.0",
+        "instrument_profile": "benchmark_fixed_income",
+        "max_clock_skew_seconds": 5,
+        "require_policy_metadata_match": true,
+        "allow_exact_duplicate_dedup": true,
+        "allow_warn_outcomes": true,
+        "rules_by_type": {
+          "YIELD": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "DECIMAL_ANNUAL_YIELD"
+            ],
+            "warn_min_value": "-0.05",
+            "warn_max_value": "0.25",
+            "reject_min_value": "-0.15",
+            "reject_max_value": "0.50",
+            "max_abs_deviation_from_peer_median": "0.05"
+          },
+          "CLEAN_PRICE": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "PER_100_FACE"
+            ],
+            "warn_min_value": "10",
+            "warn_max_value": "250",
+            "reject_min_value": "0.0001",
+            "reject_max_value": "1000",
+            "max_abs_deviation_from_peer_median": "10"
+          },
+          "DIRTY_PRICE": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "PER_100_FACE"
+            ],
+            "warn_min_value": "10",
+            "warn_max_value": "250",
+            "reject_min_value": "0.0001",
+            "reject_max_value": "1000",
+            "max_abs_deviation_from_peer_median": "10"
+          }
+        }
+      },
+      "target_data_type": "YIELD",
+      "include_arsc": true,
+      "include_risk": false,
+      "emit_receipt": true
+    },
+    {
+      "item_id": "BENCH-ITEM-000001",
+      "termsheet": {
+        "schema_version": "1.0",
+        "instrument_id": "BENCH-STUB-INR-6Y",
+        "instrument_type": "FIXED_RATE_BULLET",
+        "currency": "INR",
+        "face_value_per_unit": "100.00",
+        "coupon_rate": "0.0725",
+        "coupon_frequency_per_year": 2,
+        "issue_date": "2025-04-15",
+        "accrual_start_date": "2025-04-15",
+        "first_coupon_date": "2025-07-15",
+        "last_coupon_date": null,
+        "maturity_date": "2031-07-15",
+        "accrual_day_count": "ACT_365F",
+        "schedule": {
+          "calendar_id": "EXAMPLE_INR_CALENDAR",
+          "calendar_version": "2026.1",
+          "business_day_convention": "FOLLOWING",
+          "roll_convention": "DAY_15",
+          "end_of_month": false,
+          "generation_direction": "BACKWARD",
+          "stub_rule": "SHORT_INITIAL"
+        },
+        "settlement": {
+          "trade_date": "2026-03-09",
+          "settlement_date": null,
+          "settlement_lag_business_days": 1,
+          "settlement_calendar_id": "EXAMPLE_INR_CALENDAR"
+        },
+        "yield_convention": {
+          "method": "NOMINAL_PERIODIC",
+          "compounding_frequency_per_year": 2,
+          "time_basis": "ACT_365F"
+        },
+        "quote": {
+          "basis": "PER_100_FACE",
+          "tick": "0.0001",
+          "rounding_mode": "ROUND_HALF_EVEN"
+        },
+        "provenance": {
+          "term_sheet_source": "benchmark_fixture_corpus",
+          "source_reference": "benchmark/BENCH-STUB-INR-6Y.json"
+        }
+      },
+      "market": {
+        "snapshot_schema_version": "1.0",
+        "snapshot_id": "OBS-BENCH-STUB",
+        "instrument_id": "BENCH-STUB-INR-6Y",
+        "observed_at": "2026-03-10T10:29:45+00:00",
+        "received_at": "2026-03-10T10:29:50+00:00",
+        "data_type": "YIELD",
+        "value": "0.0710",
+        "unit": "DECIMAL_ANNUAL_YIELD",
+        "currency": "INR",
+        "source": "BENCHMARK_SYNTH_FEED",
+        "quality_metadata": {
+          "is_synthetic": true,
+          "quality_policy_id": "BENCH_POLICY",
+          "quality_policy_version": "1.0"
+        }
+      },
+      "as_of": "2026-03-10T10:30:00+00:00",
+      "quality_policy": {
+        "policy_id": "BENCH_POLICY",
+        "policy_version": "1.0",
+        "instrument_profile": "benchmark_fixed_income",
+        "max_clock_skew_seconds": 5,
+        "require_policy_metadata_match": true,
+        "allow_exact_duplicate_dedup": true,
+        "allow_warn_outcomes": true,
+        "rules_by_type": {
+          "YIELD": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "DECIMAL_ANNUAL_YIELD"
+            ],
+            "warn_min_value": "-0.05",
+            "warn_max_value": "0.25",
+            "reject_min_value": "-0.15",
+            "reject_max_value": "0.50",
+            "max_abs_deviation_from_peer_median": "0.05"
+          },
+          "CLEAN_PRICE": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "PER_100_FACE"
+            ],
+            "warn_min_value": "10",
+            "warn_max_value": "250",
+            "reject_min_value": "0.0001",
+            "reject_max_value": "1000",
+            "max_abs_deviation_from_peer_median": "10"
+          },
+          "DIRTY_PRICE": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "PER_100_FACE"
+            ],
+            "warn_min_value": "10",
+            "warn_max_value": "250",
+            "reject_min_value": "0.0001",
+            "reject_max_value": "1000",
+            "max_abs_deviation_from_peer_median": "10"
+          }
+        }
+      },
+      "target_data_type": "YIELD",
+      "include_arsc": true,
+      "include_risk": false,
+      "emit_receipt": true
+    },
+    {
+      "item_id": "BENCH-ITEM-000002",
+      "termsheet": {
+        "schema_version": "1.0",
+        "instrument_id": "BENCH-LEAP-EOM-USD",
+        "instrument_type": "FIXED_RATE_BULLET",
+        "currency": "USD",
+        "face_value_per_unit": "1000.00",
+        "coupon_rate": "0.0600",
+        "coupon_frequency_per_year": 4,
+        "issue_date": "2024-02-29",
+        "accrual_start_date": "2024-02-29",
+        "first_coupon_date": null,
+        "last_coupon_date": null,
+        "maturity_date": "2029-02-28",
+        "accrual_day_count": "ACT_ACT_ISDA",
+        "schedule": {
+          "calendar_id": "WEEKEND_ONLY",
+          "calendar_version": "2026.1",
+          "business_day_convention": "MODIFIED_FOLLOWING",
+          "roll_convention": "EOM",
+          "end_of_month": true,
+          "generation_direction": "BACKWARD",
+          "stub_rule": "NONE"
+        },
+        "settlement": {
+          "trade_date": "2026-03-06",
+          "settlement_date": null,
+          "settlement_lag_business_days": 2,
+          "settlement_calendar_id": "WEEKEND_ONLY"
+        },
+        "yield_convention": {
+          "method": "NOMINAL_PERIODIC",
+          "compounding_frequency_per_year": 4,
+          "time_basis": "ACT_ACT_ISDA"
+        },
+        "quote": {
+          "basis": "PER_100_FACE",
+          "tick": "0.0001",
+          "rounding_mode": "ROUND_HALF_EVEN"
+        },
+        "provenance": {
+          "term_sheet_source": "benchmark_fixture_corpus",
+          "source_reference": "benchmark/BENCH-LEAP-EOM-USD.json"
+        }
+      },
+      "market": {
+        "snapshot_schema_version": "1.0",
+        "snapshot_id": "OBS-BENCH-LEAP",
+        "instrument_id": "BENCH-LEAP-EOM-USD",
+        "observed_at": "2026-03-10T10:29:45+00:00",
+        "received_at": "2026-03-10T10:29:50+00:00",
+        "data_type": "YIELD",
+        "value": "0.0585",
+        "unit": "DECIMAL_ANNUAL_YIELD",
+        "currency": "USD",
+        "source": "BENCHMARK_SYNTH_FEED",
+        "quality_metadata": {
+          "is_synthetic": true,
+          "quality_policy_id": "BENCH_POLICY",
+          "quality_policy_version": "1.0"
+        }
+      },
+      "as_of": "2026-03-10T10:30:00+00:00",
+      "quality_policy": {
+        "policy_id": "BENCH_POLICY",
+        "policy_version": "1.0",
+        "instrument_profile": "benchmark_fixed_income",
+        "max_clock_skew_seconds": 5,
+        "require_policy_metadata_match": true,
+        "allow_exact_duplicate_dedup": true,
+        "allow_warn_outcomes": true,
+        "rules_by_type": {
+          "YIELD": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "DECIMAL_ANNUAL_YIELD"
+            ],
+            "warn_min_value": "-0.05",
+            "warn_max_value": "0.25",
+            "reject_min_value": "-0.15",
+            "reject_max_value": "0.50",
+            "max_abs_deviation_from_peer_median": "0.05"
+          },
+          "CLEAN_PRICE": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "PER_100_FACE"
+            ],
+            "warn_min_value": "10",
+            "warn_max_value": "250",
+            "reject_min_value": "0.0001",
+            "reject_max_value": "1000",
+            "max_abs_deviation_from_peer_median": "10"
+          },
+          "DIRTY_PRICE": {
+            "warn_max_age_seconds": 120,
+            "reject_max_age_seconds": 600,
+            "allowed_units": [
+              "PER_100_FACE"
+            ],
+            "warn_min_value": "10",
+            "warn_max_value": "250",
+            "reject_min_value": "0.0001",
+            "reject_max_value": "1000",
+            "max_abs_deviation_from_peer_median": "10"
+          }
+        }
+      },
+      "target_data_type": "YIELD",
+      "include_arsc": true,
+      "include_risk": false,
+      "emit_receipt": true
+    }
+  ]
+}

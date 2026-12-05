@@ -1,4 +1,4 @@
-.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test-metamorphic test-numerical test-demand test-replay test-invariant test-differential test-adversarial test-fault-injection test-research test test-fast audit build check run docker-build docker-test clean
+.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test-metamorphic test-numerical test-demand test-replay test-invariant test-differential test-adversarial test-fault-injection test-research test-concurrency test-benchmark test test-fast bench audit build check run docker-build docker-test clean
 
 UV ?= uv
 
@@ -62,6 +62,15 @@ test-fault-injection:
 test-research:
 	$(UV) run --locked --no-editable pytest tests/research -m "not external"
 
+test-concurrency:
+	$(UV) run --locked --no-editable pytest tests/concurrency -m "not external"
+
+test-benchmark:
+	$(UV) run --locked --no-editable pytest tests/benchmark -m "not external"
+
+bench:
+	$(UV) run --locked --no-editable indenture benchmark --profile standard --out-dir experiments/output
+
 test:
 	$(UV) run --locked --no-editable pytest -m "not external" --cov=indenture --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=junit.xml
 
@@ -79,7 +88,7 @@ build:
 check: lint format-check typecheck test build
 
 run:
-	$(UV) run --locked --no-editable indenture status
+	$(UV) run --locked --no-editable indenture evaluate
 
 docker-build:
 	docker build -t indenture:local .

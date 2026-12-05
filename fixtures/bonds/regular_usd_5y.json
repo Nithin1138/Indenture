@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "instrument_id": "FIXTURE-USD-5Y-REG",
+  "instrument_type": "FIXED_RATE_BULLET",
+  "currency": "USD",
+  "face_value_per_unit": "1000.00",
+  "coupon_rate": "0.0550",
+  "coupon_frequency_per_year": 2,
+  "issue_date": "2025-01-15",
+  "accrual_start_date": "2025-01-15",
+  "first_coupon_date": null,
+  "last_coupon_date": null,
+  "maturity_date": "2030-01-15",
+  "schedule": {
+    "generation_direction": "BACKWARD",
+    "roll_convention": "DAY_15",
+    "end_of_month": false,
+    "stub_rule": "NONE",
+    "business_day_convention": "UNADJUSTED",
+    "calendar_id": "WEEKEND_ONLY",
+    "calendar_version": "2026.1"
+  },
+  "accrual_day_count": "30_360_US_NASD",
+  "settlement": {
+    "trade_date": null,
+    "settlement_date": "2026-03-10",
+    "settlement_lag_business_days": null,
+    "settlement_calendar_id": null
+  },
+  "yield_convention": {
+    "method": "NOMINAL_PERIODIC",
+    "compounding_frequency_per_year": 2,
+    "time_basis": "30_360_US_NASD"
+  },
+  "quote": {
+    "basis": "PER_100_FACE",
+    "tick": "0.0001",
+    "rounding_mode": "ROUND_HALF_EVEN"
+  },
+  "provenance": {
+    "term_sheet_source": "indenture_sample_fixture",
+    "source_reference": "fixtures/bonds/regular_usd_5y.json"
+  }
+}

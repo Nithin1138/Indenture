@@ -8,7 +8,7 @@ Prints the installed package version (`indenture 0.1.0`).
 
 ### `indenture status`
 
-Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`research-experiments-ready`).
+Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`release-candidate`).
 
 ### `indenture validate --termsheet <path>`
 
@@ -33,6 +33,26 @@ Runs the same integrity, version compatibility, `INV-12`, and full-pipeline repl
 
 Executes the deterministic research pipeline (`indenture.research.runner.run_all_research_experiments`) across frozen development (`20261205`) and held-out (`20261206`) corpora, emits a concise JSON verdict summary (`H1`–`H5`, `config_hash`, `dataset_hash`), and optionally writes raw canonical JSON (`raw_results.json`) and Markdown (`EXPERIMENT_RESULTS.md`) when `--out-dir` is supplied (default `None`, no files written).
 
+### `indenture batch --manifest <path> [--mode AUTO|SEQUENTIAL|PROCESS_POOL] [--workers N] [--parallel-threshold K] [--out <path>]`
+
+Validates and executes a JSON batch manifest sequentially or across spawned worker processes (`spawn` `ProcessPoolExecutor`, isolated per-worker `Decimal` contexts), preserving input order (`INV-11`) and isolating failing items (`status="FAILED"`, no receipt emitted). Exits `0` when all items succeed, `2` on partial failures (still emits full JSON and `--out` if requested), and `1` on manifest-level or `--out` path errors.
+
+### `indenture benchmark [--profile quick|standard] [--workers N] [--include-100k] [--out-dir <dir>]`
+
+Measures cold-start vs. warm single-bond latency (`P50/P95/P99`), receipt/ARSC overhead, sequential vs. process-pool scaling (`INV-11` parity), pool startup overhead, empirical break-even threshold, and top `cProfile` hotspots, optionally writing `raw_benchmark_results.json` and `BENCHMARK_RESULTS.md` to `--out-dir` (default `None`, no files written).
+
+### `indenture demand observed --input <path> [--out <path>]`
+
+Validates an `ObservedDemandInput` manifest, routes 2-point inputs to midpoint arc elasticity (`estimate_two_point_arc_elasticity`) and multi-point (`>= 3` distinct prices) inputs to gated log-log OLS (`estimate_log_log_elasticity`), preserves `data_provenance` labels, and optionally writes `--out`.
+
+### `indenture demand orderbook --termsheet <path> --input <path> [--as-of <iso8601>] [--out <path>]`
+
+Compiles the bond term sheet, maps `OrderBookDemandInput` orders through the nonlinear pricing kernel (`build_orderbook_demand_curve`), clears optional uniform/multiple-price auctions (`clear_order_book_auction`), emits stepwise demand thresholds without point derivatives, and optionally writes `--out`.
+
+### `indenture evaluate [--out <path>]`
+
+Executes the self-contained 13-point offline evaluation showcase (`make run`, `PRD §12.3`) in ~`1.7s`.
+
 ## Implemented Python Modules
 
 - `indenture.domain` — Pure immutable domain contracts (`CanonicalBondContract`), enums (`ReplayOutcome`), decimal bounds/canonicalization (`parse_strict_decimal`, `canonical_decimal_str`, `canonical_output_decimal_str`), `canonical_json_encode`, `sha256_canonical_json`, and typed `IndentureError` / `ErrorCode`.
@@ -50,11 +70,8 @@ Executes the deterministic research pipeline (`indenture.research.runner.run_all
 - `indenture.receipts` — `RECEIPT_SCHEMA_VERSION`, `INTEGRITY_LIMITATION_NOTICE`, `ReceiptAlgorithmVersions`, `StageDigests`, `ValuationEvidenceReceipt`, `compute_receipt_calculation_hash`, and `build_valuation_receipt`.
 - `indenture.replay` — `StageComparison`, `ReplayVerificationResult`, and `verify_and_replay_receipt`.
 - `indenture.research` — `DEVELOPMENT_SEED`, `HELD_OUT_SEED`, `PERTURBATION_CATALOG`, `RESEARCH_GENERATOR_VERSION`, `independent_analytic_dirty_price_per_100`, `run_c2d_study`, `run_arsc_study`, `run_demand_recovery_study`, `run_ablation_study`, `run_all_research_experiments`, `suite_to_canonical_dict`, and `render_markdown_report`.
+- `indenture.batch` — `DEFAULT_PARALLEL_THRESHOLD`, `DEFAULT_MAX_WORKERS`, `MAX_BATCH_WORKERS`, `MAX_BATCH_ITEMS`, `BatchExecutionMode`, `BatchItemSpec`, `BatchItemResult`, `BatchExecutionResult`, `parse_batch_manifest_mapping`, and `run_batch_valuations`.
+- `indenture.benchmark` — `BENCHMARK_SCHEMA_VERSION`, `BENCHMARK_SEED`, `build_single_workloads`, `build_mixed_batch_items`, `run_benchmark_suite`, `benchmark_to_canonical_dict`, and `render_benchmark_markdown`.
+- `indenture.evaluation` — `run_evaluation_showcase` backing `make run` / `indenture evaluate`.
 
-## Planned CLI Surface
-
-The following subcommands are specified in [`docs/product/PRD.md`](../product/PRD.md) and are **not yet implemented**:
-
-- `indenture batch` — Deterministic sequential/parallel batch valuation.
-- `indenture demand observed` / `indenture demand orderbook` — CLI wrappers for separated demand-elasticity pipelines.
-- `indenture benchmark` — Throughput and tail-latency measurement harness.
+All planned Release 1 CLI subcommands (`status`, `validate`, `price`, `replay`, `verify`, `research run`, `batch`, `benchmark`, `demand observed`, `demand orderbook`, `evaluate`) are implemented.

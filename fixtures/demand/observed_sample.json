@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "instrument_id": "FIXTURE-USD-5Y-REG",
+  "estimation_mode": "OBSERVED_PRICE_QUANTITY",
+  "data_provenance": "SYNTHETIC_EXPERIMENT",
+  "price_basis": "DIRTY_PRICE",
+  "quantity_unit": "LOTS",
+  "observations": [
+    {
+      "observation_id": "OBS-1",
+      "observed_at": "2026-03-10T10:00:00+00:00",
+      "price": "95.0000",
+      "quantity": "11367",
+      "observation_type": "INDICATION"
+    },
+    {
+      "observation_id": "OBS-2",
+      "observed_at": "2026-03-10T10:05:00+00:00",
+      "price": "98.0000",
+      "quantity": "10513",
+      "observation_type": "INDICATION"
+    },
+    {
+      "observation_id": "OBS-3",
+      "observed_at": "2026-03-10T10:10:00+00:00",
+      "price": "100.0000",
+      "quantity": "10000",
+      "observation_type": "INDICATION"
+    },
+    {
+      "observation_id": "OBS-4",
+      "observed_at": "2026-03-10T10:15:00+00:00",
+      "price": "103.0000",
+      "quantity": "9289",
+      "observation_type": "INDICATION"
+    },
+    {
+      "observation_id": "OBS-5",
+      "observed_at": "2026-03-10T10:20:00+00:00",
+      "price": "106.0000",
+      "quantity": "8648",
+      "observation_type": "INDICATION"
+    }
+  ]
+}

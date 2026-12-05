@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
 
+# Note: Pin immutable @sha256: base-image digests once built in an environment with registry access.
 FROM python:3.12-slim-bookworm AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,6 +14,7 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md LICENSE .python-version ./
 COPY src/ ./src/
+COPY fixtures/ ./fixtures/
 
 RUN uv sync --locked --no-dev --no-editable
 
@@ -28,8 +30,9 @@ WORKDIR /app
 
 COPY --from=builder --chown=indenture:indenture /app/.venv /app/.venv
 COPY --from=builder --chown=indenture:indenture /app/pyproject.toml /app/README.md /app/LICENSE ./
+COPY --from=builder --chown=indenture:indenture /app/fixtures ./fixtures
 
 USER indenture
 
 ENTRYPOINT ["indenture"]
-CMD ["status"]
+CMD ["evaluate"]

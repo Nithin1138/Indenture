@@ -102,6 +102,8 @@ markers = [
   "adversarial: Oversized, malformed, type-confused, and financial-extreme boundary tests",
   "fault_injection: Controlled test-only defect injection and detection matrix tests",
   "research: Reproducible C2D, ARSC, demand-recovery, and ablation research experiments",
+  "concurrency: Sequential vs process-pool batch determinism and parity tests",
+  "benchmark: Reproducible latency, throughput, scaling, and cProfile harness tests",
   "external: Tests requiring optional external services (excluded from default runs)",
 ]
 

@@ -167,7 +167,7 @@ export function ObservedDemandChart({
                   x2={SVG_W - PAD.right}
                   y1={toY(yt)}
                   y2={toY(yt)}
-                  stroke="#E4E7EC"
+                  stroke="var(--border-default)"
                   strokeWidth={1}
                 />
                 <text
@@ -175,7 +175,7 @@ export function ObservedDemandChart({
                   y={toY(yt) + 4}
                   textAnchor="end"
                   fontSize="10"
-                  fill="#525D70"
+                  fill="var(--text-secondary)"
                   fontFamily="IBM Plex Mono, monospace"
                 >
                   {yt >= 1000 ? Math.round(yt).toString() : yt.toFixed(1)}
@@ -190,7 +190,7 @@ export function ObservedDemandChart({
                   x2={toX(xt)}
                   y1={PAD.top}
                   y2={SVG_H - PAD.bottom}
-                  stroke="#F2F4F7"
+                  stroke="var(--bg-subtle)"
                   strokeWidth={1}
                 />
                 <text
@@ -198,7 +198,7 @@ export function ObservedDemandChart({
                   y={SVG_H - PAD.bottom + 16}
                   textAnchor="middle"
                   fontSize="10"
-                  fill="#525D70"
+                  fill="var(--text-secondary)"
                   fontFamily="IBM Plex Mono, monospace"
                 >
                   {xt.toFixed(2)}
@@ -211,7 +211,7 @@ export function ObservedDemandChart({
               x2={SVG_W - PAD.right}
               y1={SVG_H - PAD.bottom}
               y2={SVG_H - PAD.bottom}
-              stroke="#8A94A6"
+              stroke="var(--border-control)"
               strokeWidth={1}
             />
             <line
@@ -219,7 +219,7 @@ export function ObservedDemandChart({
               x2={PAD.left}
               y1={PAD.top}
               y2={SVG_H - PAD.bottom}
-              stroke="#8A94A6"
+              stroke="var(--border-control)"
               strokeWidth={1}
             />
 
@@ -229,7 +229,7 @@ export function ObservedDemandChart({
               textAnchor="middle"
               fontSize="11"
               fontWeight="600"
-              fill="#172033"
+              fill="var(--text-primary)"
             >
               {priceLabel}
             </text>
@@ -239,7 +239,7 @@ export function ObservedDemandChart({
               textAnchor="middle"
               fontSize="11"
               fontWeight="600"
-              fill="#172033"
+              fill="var(--text-primary)"
               transform={`rotate(-90 16 ${PAD.top + PLOT_H / 2})`}
             >
               {quantityLabel}
@@ -249,7 +249,7 @@ export function ObservedDemandChart({
               <path
                 d={fittedPath}
                 fill="none"
-                stroke="#1F6361"
+                stroke="var(--accent-secondary-graphic)"
                 strokeWidth={2}
                 strokeDasharray="5 4"
               />
@@ -263,8 +263,8 @@ export function ObservedDemandChart({
                   cx={toX(pt.x)}
                   cy={toY(pt.y)}
                   r={active ? 6 : 4.5}
-                  fill="#244B73"
-                  stroke="#FFFFFF"
+                  fill="var(--accent-primary-graphic)"
+                  stroke="var(--bg-surface)"
                   strokeWidth={1.5}
                   tabIndex={0}
                   onMouseEnter={() => setHoveredId(pt.id)}
@@ -411,7 +411,7 @@ export function OrderBookStepChart({
                   x2={SVG_W - PAD.right}
                   y1={toY(yt)}
                   y2={toY(yt)}
-                  stroke="#E4E7EC"
+                  stroke="var(--border-default)"
                   strokeWidth={1}
                 />
                 <text
@@ -419,7 +419,7 @@ export function OrderBookStepChart({
                   y={toY(yt) + 4}
                   textAnchor="end"
                   fontSize="10"
-                  fill="#525D70"
+                  fill="var(--text-secondary)"
                   fontFamily="IBM Plex Mono, monospace"
                 >
                   {Math.round(yt).toString()}
@@ -433,7 +433,7 @@ export function OrderBookStepChart({
                   x2={toX(xt)}
                   y1={PAD.top}
                   y2={SVG_H - PAD.bottom}
-                  stroke="#F2F4F7"
+                  stroke="var(--bg-subtle)"
                   strokeWidth={1}
                 />
                 <text
@@ -441,7 +441,7 @@ export function OrderBookStepChart({
                   y={SVG_H - PAD.bottom + 16}
                   textAnchor="middle"
                   fontSize="10"
-                  fill="#525D70"
+                  fill="var(--text-secondary)"
                   fontFamily="IBM Plex Mono, monospace"
                 >
                   {xt.toFixed(2)}
@@ -488,7 +488,7 @@ export function OrderBookStepChart({
               {quantityLabel}
             </text>
 
-            <path d={pathParts.join(" ")} fill="none" stroke="#244B73" strokeWidth={2.25} />
+            <path d={pathParts.join(" ")} fill="none" stroke="var(--accent-primary-graphic)" strokeWidth={2.25} />
 
             {clearingNum !== null && Number.isFinite(clearingNum) && (
               <line
@@ -496,7 +496,7 @@ export function OrderBookStepChart({
                 x2={toX(clearingNum)}
                 y1={PAD.top}
                 y2={SVG_H - PAD.bottom}
-                stroke="#16845B"
+                stroke="var(--status-success-graphic)"
                 strokeWidth={2}
                 strokeDasharray="4 4"
               />
@@ -508,8 +508,8 @@ export function OrderBookStepChart({
                 cx={toX(st.p)}
                 cy={toY(st.q)}
                 r={hoveredIdx === st.idx ? 5.5 : 4}
-                fill="#244B73"
-                stroke="#FFFFFF"
+                fill="var(--accent-primary-graphic)"
+                stroke="var(--bg-surface)"
                 strokeWidth={1.5}
                 tabIndex={0}
                 onMouseEnter={() => setHoveredIdx(st.idx)}

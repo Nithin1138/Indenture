@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen, Calculator, CheckCircle2, Layers, ShieldCheck } from "lucide-react";
 import { LandingPreview } from "@/components/layout/landing-preview";
+import { ThemeToggle } from "@/components/theme/theme-provider";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 const CORE_CAPABILITIES = [
@@ -64,13 +65,14 @@ export default function LandingPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <Link
               href="/workspace/docs"
               className="md:hidden text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               Docs
             </Link>
+            <ThemeToggle compact />
             <Link
               href="/workspace"
               aria-label="Open Valuation Workspace"
@@ -96,7 +98,7 @@ export default function LandingPage() {
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.02em] leading-tight text-[var(--text-primary)]">
                 Convention-Aware Bond Valuation &amp; Demand Intelligence
               </h1>
-              <p className="text-base font-medium text-[var(--accent-primary)]">
+              <p className="text-base font-medium text-[var(--accent-primary-ink)]">
                 Every valuation explained. Every convention explicit. Every result reproducible.
               </p>
               <p className="text-sm sm:text-base leading-6 text-[var(--text-secondary)]">
@@ -153,7 +155,7 @@ export default function LandingPage() {
                     key={cap.title}
                     className={`rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-2.5 ${spanClass}`}
                   >
-                    <div className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] bg-[var(--accent-primary-tint)] text-[var(--accent-primary)]">
+                    <div className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] bg-[var(--accent-primary-tint)] text-[var(--accent-primary-ink)]">
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
@@ -225,10 +227,10 @@ export default function LandingPage() {
                 </p>
               </div>
               <div className="pt-2 flex flex-wrap gap-3 text-xs font-semibold">
-                <Link href="/workspace/docs" className="text-[var(--accent-primary)] hover:underline">
+                <Link href="/workspace/docs" className="text-[var(--accent-primary-ink)] hover:underline">
                   Read Technical Documentation -&gt;
                 </Link>
-                <Link href="/workspace" className="text-[var(--accent-secondary)] hover:underline">
+                <Link href="/workspace" className="text-[var(--accent-secondary-ink)] hover:underline">
                   Enter Workbench -&gt;
                 </Link>
               </div>

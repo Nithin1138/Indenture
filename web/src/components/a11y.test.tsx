@@ -13,6 +13,7 @@ import BatchValuationPage from "@/app/workspace/batch/page";
 import ResearchLabPage from "@/app/workspace/research/page";
 import DocumentationPage from "@/app/workspace/docs/page";
 import { AppShell } from "@/components/layout/app-shell";
+import { ThemeProvider, ThemeToggle } from "@/components/theme/theme-provider";
 import { DataTable } from "@/components/ui/data-table";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -186,12 +187,34 @@ describe("Phase 8 cross-page accessibility & UI refinements", () => {
     ).toBeInTheDocument();
   });
 
-  it("defines focus-visible, skip-link, light theme, and reduced-motion safeguards in globals.css", () => {
+  it("toggles between light and dark theme with accessible state and storage persistence", async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem("indenture.theme");
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>
+    );
+
+    const toggleBtn = screen.getByRole("button", { name: "Switch to dark theme" });
+    expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+    expect(document.documentElement.dataset.theme).toBe("light");
+
+    await user.click(toggleBtn);
+    const lightBtn = screen.getByRole("button", { name: "Switch to light theme" });
+    expect(lightBtn).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(window.localStorage.getItem("indenture.theme")).toBe("dark");
+  });
+
+  it("defines focus-visible, skip-link, light/dark themes, and reduced-motion safeguards in globals.css", () => {
     const cssPath = path.resolve(process.cwd(), "src/styles/globals.css");
     const css = fs.readFileSync(cssPath, "utf-8");
     expect(css).toContain(":focus-visible");
     expect(css).toContain(".skip-link");
     expect(css).toContain("color-scheme: light");
+    expect(css).toContain("color-scheme: dark");
+    expect(css).toContain('[data-theme="dark"]');
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
   });
 });

@@ -152,6 +152,8 @@ uv run --locked --no-editable indenture --version
 
 ### Local Web Workbench (FastAPI + Next.js)
 
+*(Note: The Next.js workbench runs locally alongside the Python FastAPI adapter and is not publicly deployed or hosted inside `Dockerfile`.)*
+
 Start the read/compute Python HTTP adapter and Next.js web application in two terminals:
 
 ```bash
@@ -166,6 +168,8 @@ pnpm --dir web build && pnpm --dir web start
 Open `http://127.0.0.1:3000` for the Indenture workbench or `http://127.0.0.1:8000/docs` for OpenAPI / Swagger introspection.
 
 ### Docker Verification
+
+*(Runs the Python engine `indenture evaluate` only; does not build or serve the Next.js frontend.)*
 
 ```bash
 make docker-test
@@ -205,8 +209,11 @@ make audit             # Dependency vulnerability scan (pip-audit)
 make build             # Build wheel/sdist and run twine metadata checks
 make check             # Run lint, format-check, typecheck, test, and build
 
-# Frontend quality checks (web/):
+# Frontend quality, Playwright E2E & security checks (web/):
+pnpm --dir web exec playwright install chromium
 pnpm --dir web typecheck && pnpm --dir web lint && pnpm --dir web test && pnpm --dir web build
+pnpm --dir web test:e2e
+pnpm --dir web audit --audit-level=moderate
 ```
 
 Core tests run offline and exclude optional external-service tests (`-m "not external"`).
@@ -233,7 +240,7 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 
 ## Known Limitations
 
-- **Current implementation scope:** Current modules implement all Release 1 specifications including strict schemas, contract compiler, conventions/calendars/day counts, schedules, Decimal intervals/ARSC, trust gate, cash-flow/pricer/solver/risk, separated observed/order-book demand & CLI, receipts/replay, reproducible C2D/ablation research, sequential/`spawn` batch orchestration & `cProfile` benchmarks, committed sample fixtures, 13-point offline `make run` evaluation, clean digest-pinned Docker container execution (`make docker-test`, non-root `uid=999`, `~2.43s–2.53s` container evaluation), thin FastAPI HTTP adapter (`src/indenture/api/`), Next.js web workbench (`web/`), and [SUBMISSION.md](SUBMISSION.md). On dependency audits, `pip-audit` passes with `0` Python advisories while `pnpm --dir web audit` reports `9` advisories concentrated in `vitest`/`tinypool` test-runner dev dependencies and `next`'s transitive `postcss` CSS/sourcemap dependency.
+- **Current implementation scope:** Current modules implement all Release 1 specifications including strict schemas, contract compiler, conventions/calendars/day counts, schedules, Decimal intervals/ARSC, trust gate, cash-flow/pricer/solver/risk, separated observed/order-book demand & CLI, receipts/replay, reproducible C2D/ablation research, sequential/`spawn` batch orchestration & `cProfile` benchmarks, committed sample fixtures, 13-point offline `make run` evaluation, clean digest-pinned Docker container Python engine execution (`make docker-test`, non-root `uid=999`, `~2.43s–2.53s` container evaluation; does not build or host the Next.js UI), local thin FastAPI HTTP adapter (`src/indenture/api/`) and Next.js web workbench (`web/`, not publicly deployed), and [SUBMISSION.md](SUBMISSION.md). On dependency audits, both `pip-audit` and `pnpm --dir web audit` report `0` known vulnerabilities (`vitest@4.1.12`, `postcss>=8.5.23` override).
 - **Instrument scope (when implemented):** Release 1 targets fixed-rate bullet bonds and zero-coupon bonds under explicit conventions. Floating-rate notes, callable/putable bonds, inflation-linked bonds, and live market-data feeds are explicitly out of scope.
 - **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. The SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
 

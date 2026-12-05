@@ -192,7 +192,7 @@ export function LandingPreview() {
           </span>
           <Link
             href="/workspace"
-            className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] hover:underline"
+            className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary-ink)] hover:underline"
           >
             <span>Open Workspace</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

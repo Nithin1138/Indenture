@@ -45,10 +45,13 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
   const { valuation, risk_metrics, arsc_certificate, contract_interpretation, trust_gate, receipt } =
     result;
   const exp = valuation.price_explanation;
-  const verificationStatus = String(
-    (receipt.calculation_payload?.verification_result as { status?: string } | undefined)?.status ??
-      "VERIFIED"
-  );
+  const rawConsistencyStatus = (
+    receipt.calculation_payload?.verification_result as { status?: unknown } | undefined
+  )?.status;
+  const consistencyStatus =
+    typeof rawConsistencyStatus === "string" && rawConsistencyStatus.trim().length > 0
+      ? rawConsistencyStatus.trim().toUpperCase()
+      : "NOT_AVAILABLE";
 
   const cashFlowColumns: TableColumn<CashFlowTraceDto>[] = [
     {
@@ -502,9 +505,13 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
         <Card>
           <CardHeader>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <CardTitle>Step 5G · Canonical Evidence Receipt</CardTitle>
-                <StatusBadge value={verificationStatus} />
+                <StatusBadge
+                  value={consistencyStatus}
+                  label={`ENGINE CONSISTENCY: ${consistencyStatus}`}
+                  tone={consistencyStatus === "NOT_AVAILABLE" ? "neutral" : undefined}
+                />
               </div>
               <CardDescription>
                 Receipt Schema v{receipt.receipt_schema_version} · Engine v{receipt.engine_version}
@@ -512,6 +519,11 @@ export function ValuationResults({ result }: { result: PriceValuationResponse })
             </div>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
+            <p className="rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-2 text-[var(--text-secondary)] leading-4">
+              Creation-time engine invariant check (<code>INV-02</code>, <code>INV-03</code>,{" "}
+              <code>INV-04</code>, <code>INV-07</code>, <code>INV-09</code>, <code>INV-12</code>).
+              Not equivalent to SHA-256 digest checking or full deterministic receipt replay.
+            </p>
             <div className="flex flex-wrap gap-2">
               <DigestPill digest={receipt.calculation_hash} label="Calculation Hash" />
               <DigestPill digest={result.convention_fingerprint} label="Contract Fingerprint" />

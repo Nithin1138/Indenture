@@ -29,7 +29,7 @@ export function ConfirmationDialog({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#172033]/40" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[var(--bg-scrim)]" />
         <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 shadow-lg">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">

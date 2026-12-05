@@ -141,7 +141,7 @@ export default function OverviewWorkspacePage() {
             <span className="text-sm font-semibold text-[var(--text-primary)]">
               Batch Valuation
             </span>
-            <Layers className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            <Layers className="h-4 w-4 text-[var(--accent-primary-ink)]" aria-hidden="true" />
           </div>
           <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
             Run deterministic error-isolated manifests sequentially or via process pool.
@@ -156,7 +156,7 @@ export default function OverviewWorkspacePage() {
             <span className="text-sm font-semibold text-[var(--text-primary)]">
               Demand Analysis
             </span>
-            <FlaskConical className="h-4 w-4 text-[var(--accent-secondary)]" aria-hidden="true" />
+            <FlaskConical className="h-4 w-4 text-[var(--accent-secondary-ink)]" aria-hidden="true" />
           </div>
           <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
             Strictly separated Mode A observed elasticity and Mode B order-book clearing.

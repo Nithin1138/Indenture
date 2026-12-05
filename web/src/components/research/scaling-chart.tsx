@@ -117,7 +117,7 @@ export function BenchmarkScalingChart({ points }: { points: BenchmarkScalingPoin
                   x2={W - PAD.right}
                   y1={toY(yt)}
                   y2={toY(yt)}
-                  stroke="#E4E7EC"
+                  stroke="var(--border-default)"
                   strokeWidth={1}
                 />
                 <text
@@ -125,7 +125,7 @@ export function BenchmarkScalingChart({ points }: { points: BenchmarkScalingPoin
                   y={toY(yt) + 4}
                   textAnchor="end"
                   fontSize="10"
-                  fill="#525D70"
+                  fill="var(--text-secondary)"
                   fontFamily="IBM Plex Mono, monospace"
                 >
                   {Math.round(yt)}
@@ -138,29 +138,29 @@ export function BenchmarkScalingChart({ points }: { points: BenchmarkScalingPoin
               x2={W - PAD.right}
               y1={H - PAD.bottom}
               y2={H - PAD.bottom}
-              stroke="#8A94A6"
+              stroke="var(--border-control)"
             />
-            <line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke="#8A94A6" />
+            <line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--border-control)" />
 
             <path
               d={seqPath}
               fill="none"
-              stroke="#667085"
+              stroke="var(--text-muted)"
               strokeWidth={2}
               strokeDasharray="5 4"
             />
-            <path d={poolPath} fill="none" stroke="#244B73" strokeWidth={2.5} />
+            <path d={poolPath} fill="none" stroke="var(--accent-primary-graphic)" strokeWidth={2.5} />
 
             {parsed.map((pt, i) => (
               <g key={pt.batch_size}>
-                <circle cx={toX(i)} cy={toY(pt.seq)} r={3.5} fill="#667085" />
-                <circle cx={toX(i)} cy={toY(pt.pool)} r={4} fill="#244B73" />
+                <circle cx={toX(i)} cy={toY(pt.seq)} r={3.5} fill="var(--text-muted)" />
+                <circle cx={toX(i)} cy={toY(pt.pool)} r={4} fill="var(--accent-primary-graphic)" />
                 <text
                   x={toX(i)}
                   y={H - PAD.bottom + 16}
                   textAnchor="middle"
                   fontSize="10"
-                  fill="#525D70"
+                  fill="var(--text-secondary)"
                   fontFamily="IBM Plex Mono, monospace"
                 >
                   N={pt.batch_size}
@@ -174,7 +174,7 @@ export function BenchmarkScalingChart({ points }: { points: BenchmarkScalingPoin
               textAnchor="middle"
               fontSize="11"
               fontWeight="600"
-              fill="#172033"
+              fill="var(--text-primary)"
             >
               Batch Manifest Item Count (Ordered Scale Sweep)
             </text>
@@ -184,7 +184,7 @@ export function BenchmarkScalingChart({ points }: { points: BenchmarkScalingPoin
               textAnchor="middle"
               fontSize="11"
               fontWeight="600"
-              fill="#172033"
+              fill="var(--text-primary)"
               transform={`rotate(-90 16 ${PAD.top + PH / 2})`}
             >
               Valuations / sec

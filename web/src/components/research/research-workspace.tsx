@@ -498,6 +498,11 @@ export function ResearchWorkspace() {
                   </div>
                 </dl>
 
+                <div className="rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <code className="font-mono text-[var(--text-primary)]">{benchmarks.reproduction_command}</code>
+                  <CopyButton value={benchmarks.reproduction_command} label="Copy benchmark command" />
+                </div>
+
                 <div className="rounded-[6px] border border-[var(--status-neutral-border)] bg-[var(--status-neutral-bg)] px-3.5 py-2.5 text-xs text-[var(--status-neutral-ink)]">
                   <strong>Memory &amp; Sync API Bound Note:</strong> Retaining full{" "}
                   <code>receipt_dict</code> payloads (~65 KiB/item) for 10,000 sequential+pool

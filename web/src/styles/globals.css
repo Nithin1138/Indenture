@@ -8,12 +8,13 @@
 @import "@fontsource/ibm-plex-mono/600.css";
 
 :root,
-[data-theme="light"] {
+:root[data-theme="light"] {
   color-scheme: light;
   --bg-canvas: #fafbfd;
   --bg-surface: #ffffff;
   --bg-subtle: #f1f4f8;
   --bg-hover: #f4f6fa;
+  --bg-scrim: rgba(23, 32, 51, 0.4);
 
   --text-primary: #172033;
   --text-secondary: #525d70;
@@ -22,8 +23,11 @@
 
   --accent-primary: #244b73;
   --accent-primary-hover: #1c3b5c;
+  --accent-primary-ink: #244b73;
+  --accent-primary-graphic: #244b73;
   --accent-primary-tint: #eef4fa;
   --accent-secondary: #1f6361;
+  --accent-secondary-ink: #1f6361;
   --accent-secondary-graphic: #2c7a78;
   --accent-secondary-tint: #ebf5f4;
 
@@ -52,6 +56,54 @@
   --status-neutral-border: #d0d5dd;
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0b111b;
+  --bg-surface: #111927;
+  --bg-subtle: #182334;
+  --bg-hover: #1e2b3f;
+  --bg-scrim: rgba(2, 6, 23, 0.65);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-inverse: #ffffff;
+
+  --accent-primary: #2c5f99;
+  --accent-primary-hover: #356fb0;
+  --accent-primary-ink: #7db4f0;
+  --accent-primary-graphic: #60a5fa;
+  --accent-primary-tint: #17273f;
+  --accent-secondary: #1b736f;
+  --accent-secondary-ink: #5eead4;
+  --accent-secondary-graphic: #2dd4bf;
+  --accent-secondary-tint: #112a29;
+
+  --border-default: #233044;
+  --border-control: #64748b;
+  --border-focus: #7db4f0;
+
+  --status-success-ink: #6ee7b7;
+  --status-success-graphic: #34d399;
+  --status-success-bg: #0f2920;
+  --status-success-border: #1e5440;
+
+  --status-warning-ink: #fcd34d;
+  --status-warning-ink-white: #fde68a;
+  --status-warning-graphic: #fbbf24;
+  --status-warning-bg: #2c1e09;
+  --status-warning-border: #6b4715;
+
+  --status-error-ink: #fda4af;
+  --status-error-graphic: #fb7185;
+  --status-error-bg: #2d1218;
+  --status-error-border: #742838;
+
+  --status-neutral-ink: #cbd5e1;
+  --status-neutral-bg: #1e293b;
+  --status-neutral-border: #334155;
+}
+
 @theme {
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
@@ -75,7 +127,6 @@
 html {
   scroll-padding-top: 4rem;
   scroll-behavior: smooth;
-  color-scheme: light;
 }
 
 html,

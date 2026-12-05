@@ -79,11 +79,11 @@ export default function BondPricingWorkspacePage() {
     setLoadingSampleBond(true);
     setApiError(null);
     setFieldErrors({});
+    setValidationResult(null);
+    setValuationResult(null);
     try {
       const fix = await fetchFixtureById("bond_regular_usd_5y");
       setContractForm(mapTermsheetJsonToForm(fix.payload));
-      setValidationResult(null);
-      setValuationResult(null);
     } catch (err) {
       setApiError(
         err instanceof IndentureApiError
@@ -99,6 +99,7 @@ export default function BondPricingWorkspacePage() {
     setLoadingSampleMarket(true);
     setApiError(null);
     setFieldErrors({});
+    setValuationResult(null);
     try {
       const [mktFix, polFix] = await Promise.all([
         fetchFixtureById("market_regular_usd_yield"),
@@ -106,7 +107,6 @@ export default function BondPricingWorkspacePage() {
       ]);
       setMarketForm(mapMarketPolicyJsonToForm(mktFix.payload, polFix.payload));
       setIncludeArsc(true);
-      setValuationResult(null);
     } catch (err) {
       setApiError(
         err instanceof IndentureApiError
@@ -122,6 +122,8 @@ export default function BondPricingWorkspacePage() {
     setValidating(true);
     setApiError(null);
     setFieldErrors({});
+    setValidationResult(null);
+    setValuationResult(null);
     try {
       const payload = buildTermSheetPayload(contractForm);
       const res = await validateTermSheet(payload);
@@ -144,6 +146,7 @@ export default function BondPricingWorkspacePage() {
     setCalculating(true);
     setApiError(null);
     setFieldErrors({});
+    setValuationResult(null);
     try {
       const termsheet = buildTermSheetPayload(contractForm);
       const { market, policy, as_of } = buildMarketAndPolicyPayload(contractForm, marketForm);
@@ -200,7 +203,9 @@ export default function BondPricingWorkspacePage() {
     setValuationResult(null);
     setApiError(null);
     setFieldErrors({});
+    setIncludeRisk(true);
     setIncludeArsc(false);
+    setAdvancedOpen(false);
   }
 
   return (
@@ -231,6 +236,9 @@ export default function BondPricingWorkspacePage() {
         onChange={(updater) => {
           setContractForm(updater);
           setValidationResult(null);
+          setValuationResult(null);
+          setApiError(null);
+          setFieldErrors({});
         }}
         onLoadSample={handleLoadSampleBond}
         onRequestReset={() => setResetDialogOpen(true)}
@@ -246,13 +254,24 @@ export default function BondPricingWorkspacePage() {
 
       <MarketSnapshotForm
         market={marketForm}
-        onChange={setMarketForm}
+        onChange={(updater) => {
+          setMarketForm(updater);
+          setValuationResult(null);
+          setApiError(null);
+          setFieldErrors({});
+        }}
         onLoadSampleMarket={handleLoadSampleMarket}
         loadingSample={loadingSampleMarket}
         includeRisk={includeRisk}
-        onIncludeRiskChange={setIncludeRisk}
+        onIncludeRiskChange={(checked) => {
+          setIncludeRisk(checked);
+          setValuationResult(null);
+        }}
         includeArsc={includeArsc}
-        onIncludeArscChange={setIncludeArsc}
+        onIncludeArscChange={(checked) => {
+          setIncludeArsc(checked);
+          setValuationResult(null);
+        }}
         onCalculate={handleCalculateValuation}
         calculating={calculating}
         fieldErrors={fieldErrors}

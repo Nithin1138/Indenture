@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import BondPricingWorkspacePage from "@/app/workspace/pricing/page";
 import { EMPTY_CONTRACT_FORM, EMPTY_MARKET_FORM } from "./pricing-models";
+import { ValuationResults } from "./valuation-results";
+import type { PriceValuationResponse } from "@/lib/api-types";
 
 const pushMock = vi.fn();
 
@@ -93,7 +95,228 @@ const SAMPLE_POLICY_FIXTURE = {
   },
 };
 
-describe("Phase 4 Bond Pricing Workflow", () => {
+const SAMPLE_VALUATION_RESPONSE: PriceValuationResponse = {
+  status: "SUCCEEDED",
+  instrument_id: "FIXTURE-USD-5Y-REG",
+  convention_fingerprint: "sha256:aaaabbbbccccddddeeeeffff",
+  canonical_contract: SAMPLE_BOND_FIXTURE,
+  contract_interpretation: {
+    instrument_type: "FIXED_RATE_BULLET",
+    currency: "USD",
+    accrual_day_count: "30_360_US_NASD",
+    coupon_frequency_per_year: 2,
+    generation_direction: "BACKWARD",
+    roll_convention: "DAY_15",
+    end_of_month: false,
+    stub_rule: "NONE",
+    business_day_convention: "UNADJUSTED",
+    calendar_id: "WEEKEND_ONLY",
+    calendar_version: "2026.1",
+    settlement_date: "2026-03-10",
+    settlement_calendar_id: null,
+    compounding_method: "NOMINAL_PERIODIC",
+    compounding_frequency_per_year: 2,
+    yield_time_basis: "30_360_US_NASD",
+  },
+  trust_gate: {
+    snapshot_id: "SNAP-FIXTURE-USD-5Y",
+    snapshot_hash: "sha256:snap",
+    trust_status: "ACCEPT",
+    bound_data_type: "YIELD",
+    bound_quote_value: "0.0525",
+    bound_observation_hash: "sha256:obs",
+    decisions: [
+      {
+        observation_index: 0,
+        snapshot_id: "SNAP-FIXTURE-USD-5Y",
+        data_type: "YIELD",
+        value: "0.0525",
+        unit: "DECIMAL_ANNUAL_YIELD",
+        outcome: "ACCEPT",
+        reason_codes: ["VALID_OBSERVATION"],
+        explanation: "Accepted within age and bounds.",
+        observation_hash: "sha256:obs",
+      },
+    ],
+  },
+  valuation: {
+    settlement_date: "2026-03-10",
+    currency: "USD",
+    face_value_per_unit: "1000.00",
+    yield_annual: "0.0525",
+    dirty_price_per_100: "101.701285999999",
+    clean_price_per_100: "100.861008",
+    accrued_interest_per_100: "0.8402777777",
+    rounded_dirty_price_per_100: "101.7013",
+    rounded_clean_price_per_100: "100.8610",
+    rounded_accrued_interest_per_100: "0.8403",
+    dirty_consideration: "1017.01286",
+    clean_consideration: "1008.61008",
+    accrued_interest_amount: "8.402778",
+    quote_tick: "0.0001",
+    quote_rounding_mode: "ROUND_HALF_EVEN",
+    decimal_policy_precision: 50,
+    price_explanation: {
+      accrued_period_index: 3,
+      accrual_start_date: "2026-01-15",
+      accrual_end_date: "2026-07-15",
+      settlement_date: "2026-03-10",
+      accrual_fraction: "0.152777777777",
+      accrual_fraction_numerator: 55,
+      accrual_fraction_denominator: 360,
+      dirty_minus_accrued_equals_clean: true,
+    },
+    cash_flow_traces: [
+      {
+        event_index: 0,
+        period_index: 3,
+        flow_type: "COUPON",
+        accrual_start: "2026-01-15",
+        accrual_end: "2026-07-15",
+        payment_date: "2026-07-15",
+        discount_target_date: "2026-07-15",
+        accrual_fraction: "0.5",
+        coupon_per_100: "2.75",
+        principal_per_100: "0",
+        total_per_100: "2.75",
+        coupon_amount: "27.50",
+        principal_amount: "0",
+        total_amount: "27.50",
+        discount_time_years: "0.3472222",
+        discount_factor: "0.98216",
+        pv_per_100: "2.7009",
+        pv_amount: "27.009",
+      },
+    ],
+    solve_result: null,
+    arithmetic_flags: [],
+  },
+  risk_metrics: {
+    macaulay_duration_years: "3.480000",
+    modified_duration_years: "3.391000",
+    convexity: "13.200000",
+    bump_size: "0.0001",
+    bump_method: "CENTRAL_FINITE_DIFFERENCE",
+    dv01_price_basis: "DIRTY_PRICE",
+    dv01_sign_convention: "POSITIVE_FOR_1BP_YIELD_DROP",
+    dv01_per_100: "0.034500",
+    dv01_down_per_100: "0.034510",
+    dv01_contractual: "0.345000",
+    fd_modified_duration_years: "3.391000",
+    fd_convexity: "13.200000",
+    arithmetic_flags: [],
+  },
+  arsc_certificate: {
+    certificate_version: "1.0",
+    interval_method_version: "1.0",
+    path_scope: "FORWARD_YIELD_TO_PRICE_ONLY",
+    scope_disclaimer: "Checks rounding-to-tick stability only.",
+    status: "STABLE",
+    resolved_precision: 50,
+    quote_tick: "0.0001",
+    quote_rounding_mode: "ROUND_HALF_EVEN",
+    precision_ladder: [50, 80, 128, 256],
+    dirty_interval: { lower: "101.701285", upper: "101.701286" },
+    clean_interval: { lower: "100.861008", upper: "100.861009" },
+    accrued_interval: { lower: "0.840277", upper: "0.840278" },
+    certified_dirty_price_per_100: "101.7013",
+    certified_clean_price_per_100: "100.8610",
+    certified_accrued_interest_per_100: "0.8403",
+    unresolved_reason: null,
+  },
+  receipt: {
+    receipt_schema_version: "1.0",
+    engine_version: "0.1.0",
+    calculation_hash: "sha256:deadbeefdeadbeefdeadbeefdeadbeef",
+    algorithm_versions: { pricing: "1.0", arsc: "1.0" },
+    calculation_payload: { verification_result: { status: "VERIFIED" } },
+  },
+  receipt_canonical_json: '{"calculation_hash":"sha256:deadbeef"}',
+};
+
+function createPricingFetchMock({ failSecondValidation = false }: { failSecondValidation?: boolean } = {}) {
+  let validateCount = 0;
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/api/v1/fixtures/bond_regular_usd_5y")) {
+      return new Response(
+        JSON.stringify({ fixture_id: "bond_regular_usd_5y", payload: SAMPLE_BOND_FIXTURE })
+      );
+    }
+    if (url.endsWith("/api/v1/fixtures/market_regular_usd_yield")) {
+      return new Response(
+        JSON.stringify({ fixture_id: "market_regular_usd_yield", payload: SAMPLE_MARKET_FIXTURE })
+      );
+    }
+    if (url.endsWith("/api/v1/fixtures/policy_explicit_market")) {
+      return new Response(
+        JSON.stringify({ fixture_id: "policy_explicit_market", payload: SAMPLE_POLICY_FIXTURE })
+      );
+    }
+    if (url.endsWith("/api/v1/termsheets/validate")) {
+      validateCount += 1;
+      if (failSecondValidation && validateCount > 1) {
+        return new Response(
+          JSON.stringify({
+            status: "INVALID",
+            instrument_id: "FIXTURE-USD-5Y-REG",
+            convention_fingerprint: null,
+            canonical_contract: null,
+            provenance: null,
+            errors: [
+              {
+                code: "INVALID_DECIMAL",
+                field_path: "termsheet.coupon_rate",
+                message: "Coupon rate is invalid.",
+                remediation: "Provide a strict decimal annual rate.",
+              },
+            ],
+          })
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          status: "VALID",
+          instrument_id: "FIXTURE-USD-5Y-REG",
+          convention_fingerprint: "sha256:aaaabbbbccccddddeeeeffff",
+          canonical_contract: SAMPLE_BOND_FIXTURE,
+          provenance: {},
+          errors: [],
+        })
+      );
+    }
+    if (url.endsWith("/api/v1/valuations/price")) {
+      return new Response(JSON.stringify(SAMPLE_VALUATION_RESPONSE));
+    }
+    return new Response("{}", { status: 404 });
+  });
+}
+
+async function setupCalculatedSample(user: ReturnType<typeof userEvent.setup>) {
+  render(
+    <TooltipProvider>
+      <BondPricingWorkspacePage />
+    </TooltipProvider>
+  );
+  await user.click(screen.getByRole("button", { name: /Load Sample Bond/i }));
+  await waitFor(() => {
+    expect(screen.getByLabelText(/Instrument Identifier/i)).toHaveValue("FIXTURE-USD-5Y-REG");
+  });
+  await user.click(screen.getByRole("button", { name: /Validate Contract via API/i }));
+  await waitFor(() => {
+    expect(screen.getByText(/Compiled Canonical Contract: FIXTURE-USD-5Y-REG/i)).toBeInTheDocument();
+  });
+  await user.click(screen.getByRole("button", { name: /Load Sample Quote/i }));
+  await waitFor(() => {
+    expect(screen.getByLabelText(/Quote Value/i)).toHaveValue("0.0525");
+  });
+  await user.click(screen.getByRole("button", { name: /Calculate Valuation/i }));
+  await waitFor(() => {
+    expect(screen.getByText(/Step 5A · Valuation Summary/i)).toBeInTheDocument();
+  });
+}
+
+describe("Phase 4 & Phase A Bond Pricing Workflow", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     window.sessionStorage.clear();
@@ -129,215 +352,118 @@ describe("Phase 4 Bond Pricing Workflow", () => {
 
   it("runs complete sample load -> validate -> valuation -> receipt inspection flow", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("/api/v1/fixtures/bond_regular_usd_5y")) {
-        return new Response(
-          JSON.stringify({ fixture_id: "bond_regular_usd_5y", payload: SAMPLE_BOND_FIXTURE })
-        );
-      }
-      if (url.endsWith("/api/v1/fixtures/market_regular_usd_yield")) {
-        return new Response(
-          JSON.stringify({ fixture_id: "market_regular_usd_yield", payload: SAMPLE_MARKET_FIXTURE })
-        );
-      }
-      if (url.endsWith("/api/v1/fixtures/policy_explicit_market")) {
-        return new Response(
-          JSON.stringify({ fixture_id: "policy_explicit_market", payload: SAMPLE_POLICY_FIXTURE })
-        );
-      }
-      if (url.endsWith("/api/v1/termsheets/validate")) {
-        return new Response(
-          JSON.stringify({
-            status: "VALID",
-            instrument_id: "FIXTURE-USD-5Y-REG",
-            convention_fingerprint: "sha256:aaaabbbbccccddddeeeeffff",
-            canonical_contract: SAMPLE_BOND_FIXTURE,
-            provenance: {},
-            errors: [],
-          })
-        );
-      }
-      if (url.endsWith("/api/v1/valuations/price")) {
-        return new Response(
-          JSON.stringify({
-            status: "SUCCEEDED",
-            instrument_id: "FIXTURE-USD-5Y-REG",
-            convention_fingerprint: "sha256:aaaabbbbccccddddeeeeffff",
-            canonical_contract: SAMPLE_BOND_FIXTURE,
-            contract_interpretation: {
-              instrument_type: "FIXED_RATE_BULLET",
-              currency: "USD",
-              accrual_day_count: "30_360_US_NASD",
-              coupon_frequency_per_year: 2,
-              generation_direction: "BACKWARD",
-              roll_convention: "DAY_15",
-              end_of_month: false,
-              stub_rule: "NONE",
-              business_day_convention: "UNADJUSTED",
-              calendar_id: "WEEKEND_ONLY",
-              calendar_version: "2026.1",
-              settlement_date: "2026-03-10",
-              settlement_calendar_id: null,
-              compounding_method: "NOMINAL_PERIODIC",
-              compounding_frequency_per_year: 2,
-              yield_time_basis: "30_360_US_NASD",
-            },
-            trust_gate: {
-              snapshot_id: "SNAP-FIXTURE-USD-5Y",
-              snapshot_hash: "sha256:snap",
-              trust_status: "ACCEPT",
-              bound_data_type: "YIELD",
-              bound_quote_value: "0.0525",
-              bound_observation_hash: "sha256:obs",
-              decisions: [
-                {
-                  observation_index: 0,
-                  snapshot_id: "SNAP-FIXTURE-USD-5Y",
-                  data_type: "YIELD",
-                  value: "0.0525",
-                  unit: "DECIMAL_ANNUAL_YIELD",
-                  outcome: "ACCEPT",
-                  reason_codes: ["VALID_OBSERVATION"],
-                  explanation: "Accepted within age and bounds.",
-                  observation_hash: "sha256:obs",
-                },
-              ],
-            },
-            valuation: {
-              settlement_date: "2026-03-10",
-              currency: "USD",
-              face_value_per_unit: "1000.00",
-              yield_annual: "0.0525",
-              dirty_price_per_100: "101.701285999999",
-              clean_price_per_100: "100.861008",
-              accrued_interest_per_100: "0.8402777777",
-              rounded_dirty_price_per_100: "101.7013",
-              rounded_clean_price_per_100: "100.8610",
-              rounded_accrued_interest_per_100: "0.8403",
-              dirty_consideration: "1017.01286",
-              clean_consideration: "1008.61008",
-              accrued_interest_amount: "8.402778",
-              quote_tick: "0.0001",
-              quote_rounding_mode: "ROUND_HALF_EVEN",
-              decimal_policy_precision: 50,
-              price_explanation: {
-                accrued_period_index: 3,
-                accrual_start_date: "2026-01-15",
-                accrual_end_date: "2026-07-15",
-                settlement_date: "2026-03-10",
-                accrual_fraction: "0.152777777777",
-                accrual_fraction_numerator: 55,
-                accrual_fraction_denominator: 360,
-                dirty_minus_accrued_equals_clean: true,
-              },
-              cash_flow_traces: [
-                {
-                  event_index: 0,
-                  period_index: 3,
-                  flow_type: "COUPON",
-                  accrual_start: "2026-01-15",
-                  accrual_end: "2026-07-15",
-                  payment_date: "2026-07-15",
-                  discount_target_date: "2026-07-15",
-                  accrual_fraction: "0.5",
-                  coupon_per_100: "2.75",
-                  principal_per_100: "0",
-                  total_per_100: "2.75",
-                  coupon_amount: "27.50",
-                  principal_amount: "0",
-                  total_amount: "27.50",
-                  discount_time_years: "0.3472222",
-                  discount_factor: "0.98216",
-                  pv_per_100: "2.7009",
-                  pv_amount: "27.009",
-                },
-              ],
-              solve_result: null,
-              arithmetic_flags: [],
-            },
-            risk_metrics: {
-              macaulay_duration_years: "3.480000",
-              modified_duration_years: "3.391000",
-              convexity: "13.200000",
-              bump_size: "0.0001",
-              bump_method: "CENTRAL_FINITE_DIFFERENCE",
-              dv01_price_basis: "DIRTY_PRICE",
-              dv01_sign_convention: "POSITIVE_FOR_1BP_YIELD_DROP",
-              dv01_per_100: "0.034500",
-              dv01_down_per_100: "0.034510",
-              dv01_contractual: "0.345000",
-              fd_modified_duration_years: "3.391000",
-              fd_convexity: "13.200000",
-              arithmetic_flags: [],
-            },
-            arsc_certificate: {
-              certificate_version: "1.0",
-              interval_method_version: "1.0",
-              path_scope: "FORWARD_YIELD_TO_PRICE_ONLY",
-              scope_disclaimer: "Checks rounding-to-tick stability only.",
-              status: "STABLE",
-              resolved_precision: 50,
-              quote_tick: "0.0001",
-              quote_rounding_mode: "ROUND_HALF_EVEN",
-              precision_ladder: [50, 80, 128, 256],
-              dirty_interval: { lower: "101.701285", upper: "101.701286" },
-              clean_interval: { lower: "100.861008", upper: "100.861009" },
-              accrued_interval: { lower: "0.840277", upper: "0.840278" },
-              certified_dirty_price_per_100: "101.7013",
-              certified_clean_price_per_100: "100.8610",
-              certified_accrued_interest_per_100: "0.8403",
-              unresolved_reason: null,
-            },
-            receipt: {
-              receipt_schema_version: "1.0",
-              engine_version: "0.1.0",
-              calculation_hash: "sha256:deadbeefdeadbeefdeadbeefdeadbeef",
-              algorithm_versions: { pricing: "1.0", arsc: "1.0" },
-              calculation_payload: { verification_result: { status: "VERIFIED" } },
-            },
-            receipt_canonical_json: '{"calculation_hash":"sha256:deadbeef"}',
-          })
-        );
-      }
-      return new Response("{}", { status: 404 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(
-      <TooltipProvider>
-        <BondPricingWorkspacePage />
-      </TooltipProvider>
-    );
-
-    await user.click(screen.getByRole("button", { name: /Load Sample Bond/i }));
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Instrument Identifier/i)).toHaveValue("FIXTURE-USD-5Y-REG");
-    });
-
-    await user.click(screen.getByRole("button", { name: /Validate Contract via API/i }));
-    await waitFor(() => {
-      expect(screen.getByText(/Compiled Canonical Contract: FIXTURE-USD-5Y-REG/i)).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole("button", { name: /Load Sample Quote/i }));
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Quote Value/i)).toHaveValue("0.0525");
-    });
-
-    await user.click(screen.getByRole("button", { name: /Calculate Valuation/i }));
-    await waitFor(() => {
-      expect(screen.getByText(/Step 5A · Valuation Summary/i)).toBeInTheDocument();
-    });
+    vi.stubGlobal("fetch", createPricingFetchMock());
+    await setupCalculatedSample(user);
 
     expect(screen.getByText("101.701285")).toBeInTheDocument();
     expect(screen.getByText("STABLE")).toBeInTheDocument();
     expect(screen.getByText(/Step 5D · Cash-Flow Explorer \(1 scheduled events\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Step 5G · Canonical Evidence Receipt/i)).toBeInTheDocument();
+    expect(screen.getByText("ENGINE CONSISTENCY: VERIFIED")).toBeInTheDocument();
 
     // Handoff to Verification & Replay stores receipt cleanly in sessionStorage
     await user.click(screen.getByRole("button", { name: /Verify & Replay Receipt/i }));
     expect(window.sessionStorage.getItem("indenture.pendingReplayReceipt")).toContain("sha256:deadbeef");
     expect(pushMock).toHaveBeenCalledWith("/workspace/verify");
+  });
+
+  it("invalidates stale valuation results and receipts when coupon, maturity, yield, quote type, or quote policy changes", async () => {
+    const scenarios: Array<{ label: string; action: (user: ReturnType<typeof userEvent.setup>) => Promise<void> }> = [
+      {
+        label: "change coupon rate",
+        action: async (user) => {
+          const couponInput = screen.getByLabelText(/Annual Coupon Rate/i);
+          await user.clear(couponInput);
+          await user.type(couponInput, "0.0600");
+        },
+      },
+      {
+        label: "change maturity date",
+        action: async (user) => {
+          const matInput = screen.getByLabelText(/Maturity Date/i);
+          await user.clear(matInput);
+          await user.type(matInput, "2031-01-15");
+        },
+      },
+      {
+        label: "change yield value",
+        action: async (user) => {
+          const quoteInput = screen.getByLabelText(/Quote Value/i);
+          await user.clear(quoteInput);
+          await user.type(quoteInput, "0.0610");
+        },
+      },
+      {
+        label: "change quote type",
+        action: async (user) => {
+          const quoteType = screen.getByLabelText(/Market Quote Type/i);
+          await user.selectOptions(quoteType, "CLEAN_PRICE");
+        },
+      },
+      {
+        label: "change market snapshot id / quality input",
+        action: async (user) => {
+          const snapInput = screen.getByLabelText(/Snapshot ID/i);
+          await user.clear(snapInput);
+          await user.type(snapInput, "SNAP-EDITED-01");
+        },
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      const user = userEvent.setup();
+      vi.stubGlobal("fetch", createPricingFetchMock());
+      await setupCalculatedSample(user);
+
+      expect(screen.getByRole("button", { name: /Download Receipt JSON/i })).toBeInTheDocument();
+      await scenario.action(user);
+
+      expect(
+        screen.queryByText(/Step 5A · Valuation Summary/i),
+        `${scenario.label} failed to clear valuation summary`
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Download Receipt JSON/i }),
+        `${scenario.label} left stale receipt downloadable`
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Valuation Ready")).not.toBeInTheDocument();
+      window.sessionStorage.clear();
+      vi.restoreAllMocks();
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("clears prior valuation when contract validation returns INVALID", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", createPricingFetchMock({ failSecondValidation: true }));
+    await setupCalculatedSample(user);
+
+    await user.click(screen.getByRole("button", { name: /Validate Contract via API/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Contract: INVALID")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/Step 5A · Valuation Summary/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Download Receipt JSON/i })).not.toBeInTheDocument();
+  });
+
+  it("never falls back to VERIFIED when verification_result status is missing", () => {
+    const missingStatusReceipt: PriceValuationResponse = {
+      ...SAMPLE_VALUATION_RESPONSE,
+      receipt: {
+        ...SAMPLE_VALUATION_RESPONSE.receipt,
+        calculation_payload: {},
+      },
+    };
+    render(
+      <TooltipProvider>
+        <ValuationResults result={missingStatusReceipt} />
+      </TooltipProvider>
+    );
+
+    expect(screen.getByText("ENGINE CONSISTENCY: NOT_AVAILABLE")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Not equivalent to SHA-256 digest checking or full deterministic receipt replay/i)
+    ).toBeInTheDocument();
   });
 });

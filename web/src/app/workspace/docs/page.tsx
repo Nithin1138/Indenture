@@ -1,48 +1,9 @@
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
+import { ArrowRight, ExternalLink, FileText } from "lucide-react";
+import { CANONICAL_DOCS, GITHUB_REPO_BLOB_BASE } from "@/lib/docs-catalog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
-
-const DOC_SECTIONS = [
-  {
-    title: "Supported Instrument Scope & Limitations",
-    source: "docs/product/SCOPE_AND_LIMITATIONS.md",
-    summary:
-      "Release 1 strictly supports fixed-rate bullet and zero-coupon bonds under cum-coupon pricing. Ex-coupon, FRNs, embedded options, and live feeds are out of scope.",
-  },
-  {
-    title: "Financial Conventions Matrix",
-    source: "docs/financial-model/CONVENTION_MATRIX.md",
-    summary:
-      "Formal rules across 30/360 US NASD, 30E/360 Eurobond, ACT/360, ACT/365F, ACT/ACT ISDA, ACT/ACT ICMA, EOM rolling, stub modes, and calendars.",
-  },
-  {
-    title: "Mathematical Specification",
-    source: "docs/financial-model/MATHEMATICAL_SPECIFICATION.md",
-    summary:
-      "Nominal periodic compounding, safeguarded Newton-bisection root solver, analytical duration/convexity/DV01 formulas, and outward-rounded ARSC interval bounds.",
-  },
-  {
-    title: "API & OpenAPI Reference",
-    source: "docs/api/README.md · Live /docs",
-    summary:
-      "REST endpoints (/api/v1/*), ASCII Decimal wire serialization rules, structured ErrorDetail categories, batch HTTP bounds, and CLI commands.",
-    href: "/docs",
-  },
-  {
-    title: "Verification, Receipts & Fault Injection",
-    source: "docs/verification/VERIFICATION_AND_FAULT_INJECTION.md",
-    summary:
-      "System invariants INV-01..INV-12, independent Fraction differential oracles, SHA-256 stage receipts, replay guarantees, and 14/14 injected defect detections.",
-  },
-  {
-    title: "Demand Methodology & Honest Research Limitations",
-    source: "docs/research/README.md · reports/EXPERIMENT_RESULTS.md",
-    summary:
-      "Strictly separated Mode A observed elasticity vs Mode B order-book pricing-kernel demand curves, including noisy-narrow OLS and concentrated-whale failure boundaries.",
-  },
-];
 
 export default function DocumentationPage() {
   return (
@@ -53,7 +14,7 @@ export default function DocumentationPage() {
           { label: "Documentation" },
         ]}
         title="Documentation & Technical Reference"
-        description="Authoritative single-source specifications backed directly by repository markdown docs and live OpenAPI introspection."
+        description="Direct in-app reader and canonical repository links backed by authoritative Markdown documentation and live OpenAPI introspection."
         actions={
           <a
             href="/docs"
@@ -66,35 +27,59 @@ export default function DocumentationPage() {
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {DOC_SECTIONS.map((doc) => (
-          <Card key={doc.title} className="min-w-0">
+        {CANONICAL_DOCS.map((doc) => (
+          <Card key={doc.slug} className="min-w-0">
             <CardHeader>
               <div className="min-w-0">
                 <CardTitle>{doc.title}</CardTitle>
-                <CardDescription className="font-mono text-[11px] break-all">{doc.source}</CardDescription>
+                <CardDescription className="font-mono text-[11px] break-all">
+                  <Link
+                    href={`/workspace/docs/${doc.slug}`}
+                    className="text-[var(--accent-primary-ink)] hover:underline"
+                  >
+                    {doc.repoPath}
+                  </Link>
+                </CardDescription>
               </div>
               <StatusBadge value="CANONICAL" tone="neutral" />
             </CardHeader>
             <CardContent className="text-xs leading-5 text-[var(--text-secondary)] space-y-3">
               <p>{doc.summary}</p>
-              {doc.href && (
-                <div>
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <Link
+                  href={`/workspace/docs/${doc.slug}`}
+                  className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-primary-ink)] hover:underline"
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Read Canonical Document</span>
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+                <a
+                  href={`${GITHUB_REPO_BLOB_BASE}/${doc.repoPath}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline"
+                >
+                  <span>GitHub Source</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+                {doc.openApiHref && (
                   <a
-                    href={doc.href}
-                    className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] hover:underline"
+                    href={doc.openApiHref}
+                    className="inline-flex items-center gap-1 font-semibold text-[var(--accent-secondary-ink)] hover:underline"
                   >
                     <span>Open Interactive OpenAPI Explorer</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
-                </div>
-              )}
+                )}
+              </div>
             </CardContent>
           </Card>
         ))}
       </div>
 
       <div className="text-xs text-[var(--text-muted)]">
-        <Link href="/workspace" className="text-[var(--accent-primary)] font-medium hover:underline">
+        <Link href="/workspace" className="text-[var(--accent-primary-ink)] font-medium hover:underline">
           &lt;- Return to Overview Workspace
         </Link>
       </div>

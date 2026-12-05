@@ -474,12 +474,18 @@ def test_research_and_benchmark_endpoints(monkeypatch: pytest.MonkeyPatch) -> No
 
     # Fallback live quick-profile benchmark when recorded artifact absent
     monkeypatch.setattr(
+        "indenture.api.services.research_service._CACHED_QUICK_BENCHMARK",
+        None,
+    )
+    monkeypatch.setattr(
         "indenture.api.services.research_service.resolve_repo_root",
         lambda: Path("/nonexistent/repo"),
     )
     quick_bench_resp = _CLIENT.get("/api/v1/research/benchmarks")
     assert quick_bench_resp.status_code == 200
-    assert quick_bench_resp.json()["source"] == "LIVE_QUICK_PROFILE"
+    quick_data = quick_bench_resp.json()
+    assert quick_data["source"] == "LIVE_QUICK_PROFILE"
+    assert quick_data["reproduction_command"] == "indenture benchmark --profile quick"
 
     # CORS env resolution helper and bad UTF-8 rejection
     monkeypatch.setenv("INDENTURE_CORS_ORIGINS", "https://workbench.local, *")

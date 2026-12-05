@@ -20,7 +20,7 @@ make run
 # Terminal 1 — FastAPI HTTP adapter (http://127.0.0.1:8000)
 uv run --locked --no-editable uvicorn indenture.api.app:app --host 127.0.0.1 --port 8000
 
-# Terminal 2 — Next.js frontend (http://127.0.0.1:3000)
+# Terminal 2 — Next.js frontend (http://127.0.0.1:3000; local workbench only, not publicly deployed)
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web build && pnpm --dir web start
 ```
@@ -33,6 +33,12 @@ make format-check
 make typecheck
 make test
 make build
+
+# Frontend & Playwright E2E checks (requires Chromium browser setup once):
+pnpm --dir web exec playwright install chromium
+pnpm --dir web typecheck && pnpm --dir web lint && pnpm --dir web test && pnpm --dir web build
+pnpm --dir web test:e2e
+pnpm --dir web audit --audit-level=moderate
 ```
 
 ## Running via Docker
@@ -41,7 +47,7 @@ make build
 make docker-test
 ```
 
-*(Note: `Dockerfile` runs `indenture evaluate` offline inside a non-root multi-stage Python 3.12 image pinned by verified immutable `@sha256:` digests for both `python:3.12-slim-bookworm` and `ghcr.io/astral-sh/uv:0.11.13`.)*
+*(Note: `Dockerfile` builds and executes **only** the Python engine offline evaluation (`indenture evaluate`) inside a non-root multi-stage Python 3.12 image pinned by verified immutable `@sha256:` digests for both `python:3.12-slim-bookworm` and `ghcr.io/astral-sh/uv:0.11.13`. It does not build or host the Next.js web application.)*
 
 ## Configuration and Offline Execution
 

@@ -19,7 +19,7 @@ export function LoadingState({
         className
       )}
     >
-      <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+      <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary-ink)] shrink-0" aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
@@ -102,7 +102,7 @@ export function ErrorBanner({
                   <button
                     type="button"
                     onClick={() => onSelectField(err.field_path)}
-                    className="font-mono text-[11px] underline text-[var(--accent-primary)] cursor-pointer"
+                    className="font-mono text-[11px] underline text-[var(--accent-primary-ink)] cursor-pointer"
                   >
                     {err.field_path}
                   </button>

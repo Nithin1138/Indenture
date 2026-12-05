@@ -19,7 +19,7 @@ An analyst or institutional batch submits UTF-8 term sheets, market quotes, and 
 
 ## 3. User Interface Design wherever applicable
 
-Indenture ships both an offline deterministic JSON CLI (`validate`, `price`, `replay`, `verify`, `batch`, `benchmark`, `demand observed`, `demand orderbook`, `research run`, `evaluate` in `~1.7s`) and an 8-route institutional Next.js web workbench (`/workspace/{pricing,demand,verify,batch,research,docs}`) backed strictly by a FastAPI HTTP adapter (`src/indenture/api/`) with zero client-side financial math. Failed items emit typed errors and block receipts.
+Indenture ships both an offline deterministic JSON CLI (`validate`, `price`, `replay`, `verify`, `batch`, `benchmark`, `demand observed`, `demand orderbook`, `research run`, `evaluate` in `~1.79s`) and a locally hosted 8-route institutional Next.js web workbench (`/workspace/{pricing,demand,verify,batch,research,docs}` with light/dark themes and zero client-side financial math) backed strictly by a FastAPI HTTP adapter (`src/indenture/api/`). The web UI is not publicly deployed or hosted by `Dockerfile`, which executes the Python engine only. Failed items emit typed errors and block receipts.
 
 ## 4. System Architecture & Technical Approach
 
@@ -31,7 +31,7 @@ Four layered packages enforce acyclic dependencies via AST regression tests:
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-All twelve invariants (`INV-01`–`INV-12`) carry regression tests (`180` backend tests, `89.70%` coverage) alongside first-principles `Fraction`/500-digit differential checks, `14/14` injected defect killers, `22` frontend Vitest tests, Playwright live E2E verification, and adversarial inputs (symlinks/`O_NOFOLLOW`, malformed UTF-8, extreme tenors/yields, `+10^-60` rounding ties, and batch-isolated float failures). Spawned workers use primitive pickle-safe IPC and independent `Decimal` initialization (`INV-11` verified under poisoned parent `prec=4` contexts).
+All twelve invariants (`INV-01`–`INV-12`) carry regression tests (`180` backend tests, `89.70%` coverage) alongside first-principles `Fraction`/500-digit differential checks, `14/14` defect killers, `26` frontend Vitest tests, Playwright live E2E tests covering `12` workflows (`0` npm/Python audit advisories), and adversarial inputs (symlinks/`O_NOFOLLOW`, malformed UTF-8, extreme tenors/yields, `+10^-60` ties, and batch-isolated float failures). Spawned workers use primitive pickle-safe IPC and independent `Decimal` initialization (`INV-11` verified under poisoned parent `prec=4` contexts).
 
 ## 6. Empirical Benchmarks & Performance Metrics
 

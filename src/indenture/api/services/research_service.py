@@ -43,8 +43,6 @@ def get_benchmark_results() -> dict[str, Any]:
         quick_suite = run_benchmark_suite(profile="quick")
         quick_payload = dict(benchmark_to_canonical_dict(quick_suite))
         quick_payload["source"] = "LIVE_QUICK_PROFILE"
-        quick_payload["reproduction_command"] = (
-            "indenture benchmark --profile standard --out-dir experiments/output"
-        )
+        quick_payload["reproduction_command"] = "indenture benchmark --profile quick"
         _CACHED_QUICK_BENCHMARK = quick_payload
     return _CACHED_QUICK_BENCHMARK

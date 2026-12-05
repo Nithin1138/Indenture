@@ -19,7 +19,7 @@ An analyst or institutional batch submits UTF-8 term sheets, market quotes, and 
 
 ## 3. User Interface Design wherever applicable
 
-Indenture provides an offline deterministic JSON CLI (no fabricated GUI): `validate`, `price`, `replay`, `verify`, `batch`, `benchmark`, `demand observed`, `demand orderbook`, `research run`, and `evaluate` (`make run`), exercised by committed `fixtures/`. Failed items emit typed errors and block receipt creation. `evaluate` executes 20 mixed instruments, receipt/tamper replay, conformance checks, both demand modes, and quick benchmarking in `~1.7s` (`<= 180s` SLA).
+Indenture ships both an offline deterministic JSON CLI (`validate`, `price`, `replay`, `verify`, `batch`, `benchmark`, `demand observed`, `demand orderbook`, `research run`, `evaluate` in `~1.7s`) and an 8-route institutional Next.js web workbench (`/workspace/{pricing,demand,verify,batch,research,docs}`) backed strictly by a FastAPI HTTP adapter (`src/indenture/api/`) with zero client-side financial math. Failed items emit typed errors and block receipts.
 
 ## 4. System Architecture & Technical Approach
 
@@ -31,7 +31,7 @@ Four layered packages enforce acyclic dependencies via AST regression tests:
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-All twelve invariants (`INV-01`–`INV-12`) carry regression tests alongside first-principles `Fraction`/500-digit differential checks, `14/14` injected defect killers, and adversarial inputs (symlinks/`O_NOFOLLOW`, malformed UTF-8, extreme tenors/yields, `+10^-60` rounding ties, and batch-isolated float failures). Spawned workers use primitive pickle-safe payloads and independent `Decimal` initialization (`INV-11` verified under poisoned parent `prec=4`, `Inexact`-trapping contexts).
+All twelve invariants (`INV-01`–`INV-12`) carry regression tests (`180` backend tests, `89.70%` coverage) alongside first-principles `Fraction`/500-digit differential checks, `14/14` injected defect killers, `22` frontend Vitest tests, Playwright live E2E verification, and adversarial inputs (symlinks/`O_NOFOLLOW`, malformed UTF-8, extreme tenors/yields, `+10^-60` rounding ties, and batch-isolated float failures). Spawned workers use primitive pickle-safe IPC and independent `Decimal` initialization (`INV-11` verified under poisoned parent `prec=4` contexts).
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
@@ -42,7 +42,7 @@ Measured locally on Darwin-27.2.0 (`arm64`, 10 logical CPUs, Python `3.12.13`, `
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-Scope excludes FRNs, callables/putables, ex-coupon trading, live feeds, and cryptographic signatures (`SHA-256` proves integrity against trusted digests only). `cProfile` revealed `_encode_json_string` consumed `37.72%` self time; our exact-parity `_SAFE_ASCII_JSON_RE` fast-path cut it to `4.89%`, nearly doubling sequential throughput. Remaining 10x hotspots sit in schedule compilation and schema checks, suited to `convention_fingerprint`-keyed read-only caching; `MAX_BATCH_ITEMS=100,000` bounds memory. Local host lacked a running Docker daemon/registry TLS, leaving container timing for Docker-enabled environments.
+Scope excludes FRNs, callables/putables, ex-coupon trading, live feeds, and cryptographic signatures (`SHA-256` proves integrity against trusted digests only). `cProfile` revealed `_encode_json_string` consumed `37.72%` self time; our exact-parity `_SAFE_ASCII_JSON_RE` fast-path cut it to `4.89%`, nearly doubling sequential throughput. Remaining 10x hotspots sit in schedule compilation and schema checks, suited to `convention_fingerprint`-keyed read-only caching; `MAX_BATCH_ITEMS=100,000` bounds memory. Digest-pinned `Dockerfile` (`python:3.12-slim-bookworm@sha256:44cf1793...`, `uv:0.11.13@sha256:841c8e6f...`) passes `make docker-test` (`~2.43s–2.53s` container evaluation, `python 3.12.16`, non-root).
 
 ## 8. AI Assistance Audit Log (Mandatory)
 

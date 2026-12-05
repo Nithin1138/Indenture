@@ -67,11 +67,11 @@ export default function DocumentationPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {DOC_SECTIONS.map((doc) => (
-          <Card key={doc.title}>
+          <Card key={doc.title} className="min-w-0">
             <CardHeader>
-              <div>
+              <div className="min-w-0">
                 <CardTitle>{doc.title}</CardTitle>
-                <CardDescription className="font-mono text-[11px]">{doc.source}</CardDescription>
+                <CardDescription className="font-mono text-[11px] break-all">{doc.source}</CardDescription>
               </div>
               <StatusBadge value="CANONICAL" tone="neutral" />
             </CardHeader>

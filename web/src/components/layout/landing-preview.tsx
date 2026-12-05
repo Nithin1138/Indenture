@@ -119,40 +119,40 @@ export function LandingPreview() {
           </TabsList>
 
           <TabsContent value="terms">
-            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-[6px] border border-[var(--border-default)] p-2.5">
+            <dl className="grid grid-cols-1 min-[440px]:grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+              <div className="min-w-0 rounded-[6px] border border-[var(--border-default)] p-2.5">
                 <dt className="text-[var(--text-muted)]">Instrument</dt>
-                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)]">
+                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)] break-words">
                   FIXED_RATE_BULLET
                 </dd>
               </div>
-              <div className="rounded-[6px] border border-[var(--border-default)] p-2.5">
+              <div className="min-w-0 rounded-[6px] border border-[var(--border-default)] p-2.5">
                 <dt className="text-[var(--text-muted)]">Face / Coupon</dt>
-                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)]">
+                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)] break-words">
                   1000.00 USD · 0.0550
                 </dd>
               </div>
-              <div className="rounded-[6px] border border-[var(--border-default)] p-2.5">
+              <div className="min-w-0 rounded-[6px] border border-[var(--border-default)] p-2.5">
                 <dt className="text-[var(--text-muted)]">Accrual Day Count</dt>
-                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)]">
+                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)] break-words">
                   30_360_US_NASD
                 </dd>
               </div>
-              <div className="rounded-[6px] border border-[var(--border-default)] p-2.5">
+              <div className="min-w-0 rounded-[6px] border border-[var(--border-default)] p-2.5">
                 <dt className="text-[var(--text-muted)]">Settlement Date</dt>
-                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)]">
+                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)] break-words">
                   2026-03-10
                 </dd>
               </div>
-              <div className="rounded-[6px] border border-[var(--border-default)] p-2.5">
+              <div className="min-w-0 rounded-[6px] border border-[var(--border-default)] p-2.5">
                 <dt className="text-[var(--text-muted)]">Compounding</dt>
-                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)]">
+                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)] break-words">
                   NOMINAL_PERIODIC (2/yr)
                 </dd>
               </div>
-              <div className="rounded-[6px] border border-[var(--border-default)] p-2.5">
+              <div className="min-w-0 rounded-[6px] border border-[var(--border-default)] p-2.5">
                 <dt className="text-[var(--text-muted)]">Tick / Rounding</dt>
-                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)]">
+                <dd className="mt-1 font-semibold tabular-nums-mono text-[var(--text-primary)] break-words">
                   0.0001 · HALF_EVEN
                 </dd>
               </div>

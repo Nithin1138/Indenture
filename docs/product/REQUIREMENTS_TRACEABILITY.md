@@ -1,6 +1,6 @@
 # Requirements Traceability Matrix
 
-**Status:** Release 1 Implemented (`v0.1.0`; Phase 0–13 Engine & CLI Verified, Web App Audit Active)  
+**Status:** Release 1 Implemented (`v0.1.0`; Phase 0–13 Engine & Web Phases 0–9 Verified)  
 **Date:** 2026-12-05  
 **Product:** Indenture  
 **Scope:** Yubi Engineering Campus Challenge — Problem 1 (`High-Precision Bond Pricing Engine`)
@@ -14,9 +14,9 @@ This matrix traces every mandatory challenge requirement, evaluation pillar, PRD
 | ID | Mandate | Gate | Implemented Artifact | Verification & Evidence |
 |---|---|---|---|---|
 | `YUBI-01` | Repository includes `README.md`, `SUBMISSION.md`, `Dockerfile` or pinned lockfile, modular `src/`, and `tests/` | Release Gate | Root layout + `pyproject.toml` + `uv.lock` + `Dockerfile` | Repository audit + CI `package-build` (`SUBMISSION.md` completed at `739` words) |
-| `YUBI-02` | One command (`make run` / `docker run`) runs end-to-end on sample evaluation data within 180 seconds | Release Gate | `Makefile` `run` target + `cli.py` + `evaluation.py` + `batch/` | Warm `.venv` `indenture evaluate`: `1.71s` internal (`1.99s` wall) on `Darwin-arm64`; `--no-dev` `uv`: `2.48s` (`<= 180s`). Docker execution pending daemon host. |
-| `YUBI-03` | Dependencies strictly pinned; clean container initialization reproducible | Release Gate | `uv.lock` + `.python-version` (`3.12`) + `Dockerfile` (digest pin pending Docker host) | `uv lock --check`, `uv sync --locked --no-dev --no-editable` verified; Docker clean build pending daemon host |
-| `YUBI-04` | Automated test suites demonstrate core system invariants | Release Gate | `tests/` (`tests/unit/`, `tests/integration/`, `tests/property/`, `tests/regression/`, `tests/invariant/`) | Named invariant suite `INV-01`–`INV-12` + `pytest` (`171 passed`, `89.75%` branch coverage) |
+| `YUBI-02` | One command (`make run` / `docker run`) runs end-to-end on sample evaluation data within 180 seconds | Release Gate | `Makefile` `run` target + `cli.py` + `evaluation.py` + `batch/` | Warm `.venv` `indenture evaluate`: `1.70s` internal (`1.83s` wall); `--no-dev` isolated `uv`: `1.64s`; clean Docker `make docker-test`: `2.43s–2.53s` internal (`<= 180s`) |
+| `YUBI-03` | Dependencies strictly pinned; clean container initialization reproducible | Release Gate | `uv.lock` + `.python-version` (`3.12`) + digest-pinned `Dockerfile` | `uv lock --check`, isolated `uv sync --locked --no-dev --no-editable`, and clean `docker build --no-cache` + `docker run` (`python 3.12.16`, non-root) verified |
+| `YUBI-04` | Automated test suites demonstrate core system invariants | Release Gate | `tests/` (`tests/unit/`, `tests/integration/`, `tests/property/`, `tests/regression/`, `tests/invariant/`, `tests/api/`) + `web/src/` | Named invariant suite `INV-01`–`INV-12` + `pytest` (`180 passed`, `89.70%` branch coverage) + Vitest (`22 passed`) + Playwright E2E |
 | `YUBI-05` | Dynamic & adversarial generalization (no hardcoding, lookup tables, or overfitting) | Release Gate | Formula-driven `conventions/`, `schedule/`, `pricing/`, `demand/` | Hypothesis property tests, metamorphic tests, held-out (`20261206`) & adversarial suites |
 | `YUBI-06` | Freeze target commit SHA before Sunday 5:00 PM IST cutoff; zero post-cutoff commits | Release Gate | Git `main` branch + recorded `git rev-parse HEAD` | Final commit timestamp & remote SHA check prior to cutoff |
 | `YUBI-07` | `SUBMISSION.md` <= 800 words following the exact 8-section template | Release Gate | Root `SUBMISSION.md` | Verified `739` words (`wc -w SUBMISSION.md <= 800`) and all 8 headings present |

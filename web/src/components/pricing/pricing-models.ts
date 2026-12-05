@@ -56,6 +56,7 @@ export interface MarketFormState {
   warn_max_value: string;
   reject_min_value: string;
   reject_max_value: string;
+  max_abs_deviation_from_peer_median: string;
   allow_warn_outcomes: boolean;
 }
 
@@ -114,6 +115,7 @@ export const EMPTY_MARKET_FORM: MarketFormState = {
   warn_max_value: "",
   reject_min_value: "",
   reject_max_value: "",
+  max_abs_deviation_from_peer_median: "",
   allow_warn_outcomes: true,
 };
 
@@ -310,6 +312,7 @@ export function buildMarketAndPolicyPayload(
           warn_max_value: nullIfBlank(market.warn_max_value),
           reject_min_value: nullIfBlank(market.reject_min_value),
           reject_max_value: nullIfBlank(market.reject_max_value),
+          max_abs_deviation_from_peer_median: nullIfBlank(market.max_abs_deviation_from_peer_median),
         },
       },
     },
@@ -399,6 +402,10 @@ export function mapMarketPolicyJsonToForm(
     warn_max_value: rule.warn_max_value != null ? String(rule.warn_max_value) : "",
     reject_min_value: rule.reject_min_value != null ? String(rule.reject_min_value) : "",
     reject_max_value: rule.reject_max_value != null ? String(rule.reject_max_value) : "",
+    max_abs_deviation_from_peer_median:
+      rule.max_abs_deviation_from_peer_median != null
+        ? String(rule.max_abs_deviation_from_peer_median)
+        : "",
     allow_warn_outcomes: Boolean(pol.allow_warn_outcomes ?? true),
   };
 }

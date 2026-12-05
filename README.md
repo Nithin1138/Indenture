@@ -8,7 +8,7 @@
 [![Security](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Project Status:** **Release Candidate (`v0.1.0`) — End-to-End Offline Evaluation, Documentation & Submission Complete** (canonical contract compiler, convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded intervals, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded solver, risk analytics, forward ARSC certificates & 600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 receipts, version-aware deterministic replay, full CLI `validate`/`price`/`replay`/`verify`/`demand observed`/`demand orderbook`/`batch`/`benchmark`/`research run`/`evaluate`, committed sample `fixtures/`, all 12 named system invariants `INV-01`–`INV-12`, differential/adversarial/fault-injection suites, verified [EXPERIMENT_RESULTS.md](reports/EXPERIMENT_RESULTS.md) & [BENCHMARK_RESULTS.md](reports/BENCHMARK_RESULTS.md), and 8-section [SUBMISSION.md](SUBMISSION.md)).
+> **Project Status:** **Release Candidate (`v0.1.0`) — Engine, FastAPI HTTP Adapter, Next.js Web Workbench & Evaluation Verified** (canonical contract compiler, convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded intervals, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded solver, risk analytics, forward ARSC certificates & 600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 receipts, version-aware deterministic replay, full CLI `validate`/`price`/`replay`/`verify`/`demand observed`/`demand orderbook`/`batch`/`benchmark`/`research run`/`evaluate`, thin FastAPI HTTP adapter & OpenAPI `/api/v1/*`, 8-route Next.js 15 institutional web application under `web/`, committed sample `fixtures/`, all 12 named system invariants `INV-01`–`INV-12`, differential/adversarial/fault-injection suites, verified [EXPERIMENT_RESULTS.md](reports/EXPERIMENT_RESULTS.md) & [BENCHMARK_RESULTS.md](reports/BENCHMARK_RESULTS.md), and 8-section [SUBMISSION.md](SUBMISSION.md)).
 
 ---
 
@@ -41,7 +41,7 @@ Fixed-income valuation pipelines frequently fail not because basic present-value
 - **Reproducible research & ablation suite (`indenture.research`, `indenture research run`):** Independent `Fraction`/`Context(prec=120)` oracle, frozen `development` (`20261205`) and `held_out` (`20261206`) scenario corpora, 11 single-factor and factorial C2D perturbations quantifying NIAD and clearing-price shifts (`H1`, `H2`), ARSC vs. fixed-precision `28/50/100/256` against `600`-digit oracle benchmarks (`H3`), synthetic isoelastic/yield-exponential/whale-stress demand recovery (`H4`), and `ABL-01`–`ABL-05` safeguard ablations (`H5`) published in [`reports/EXPERIMENT_RESULTS.md`](reports/EXPERIMENT_RESULTS.md).
 - **Deterministic batch engine & scaling benchmarks (`indenture.batch`, `indenture.benchmark`, `indenture batch`, `indenture benchmark`):** Item-isolated sequential and `spawn` `ProcessPoolExecutor` batch pricing (`INV-11` exact parity, failed items emit no success receipts), per-worker `Decimal` context initialization, `MAX_BATCH_ITEMS=100,000` bounds, calibrated `DEFAULT_PARALLEL_THRESHOLD=250`, and reproducible cold/warm P50/P95/P99 latency, receipt/ARSC overhead, `1..10,000` scaling curves, and `cProfile` hotspot reports published in [`reports/BENCHMARK_RESULTS.md`](reports/BENCHMARK_RESULTS.md).
 - **Offline 13-point evaluation showcase & sample fixtures (`indenture evaluate`, `make run`, `fixtures/`):** Validates 20 diverse instruments, cash-flow traces, clean/dirty reconciliation, price-to-yield round-trips, conformance & ARSC tie-break/midpoint guards, `VERIFIED`/`MISMATCH` receipt replay, both synthetic demand modes, `INV-11` seq/pool parity, and quick benchmarking in `~1.7s` internal showcase runtime (`~2.0s` warm `.venv` wall clock on `Darwin-27.2.0 arm64`, Python `3.12.13`) without network access.
-- **Full CLI surface:** Includes `indenture demand observed`, `indenture demand orderbook`, `indenture validate`, `price`, `replay`, `verify`, `batch`, `benchmark`, `research run`, and `evaluate`.
+- **Full CLI, FastAPI HTTP Adapter & Next.js Web Workbench:** Includes `indenture demand observed`, `indenture demand orderbook`, `indenture validate`, `price`, `replay`, `verify`, `batch`, `benchmark`, `research run`, and `evaluate`, plus a thin FastAPI HTTP/OpenAPI adapter (`src/indenture/api/`, `/api/v1/*`, `/docs`) and an 8-route Next.js 15 / React 19 / TypeScript institutional web workbench (`web/`: `/`, `/workspace`, `/workspace/pricing`, `/workspace/demand`, `/workspace/verify`, `/workspace/batch`, `/workspace/research`, `/workspace/docs`) with zero browser-side financial math.
 - **Production-grade CI, security, and release automation** via GitHub Actions (SHA-pinned third-party actions, least-privilege tokens, Ruff lint/format, `mypy --strict`, pytest suites with coverage, `pip-audit`, Dependabot, and version-tag distribution packaging).
 - **Containerized build definition** (`Dockerfile`) and unified local/CI command runner (`Makefile`).
 
@@ -90,7 +90,8 @@ See [`docs/architecture/README.md`](docs/architecture/README.md) for module boun
 |---|---|---|
 | Language | Python `>=3.12,<3.15` (baseline `3.12`) | Active |
 | Packaging & Lockfile | `uv` (`uv.lock`) + `hatchling` | Active |
-| Boundary Validation | `pydantic` (`>=2.10,<3.0`) | Locked |
+| Boundary Validation & API | `pydantic` (`>=2.10,<3.0`), `fastapi`, `uvicorn` | Locked (Strict JSON & HTTP Adapter) |
+| Web Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS, Vitest, Playwright | Active (`web/`) |
 | Numerical Core | Python stdlib `decimal.Decimal` & `fractions.Fraction` | Active (Conventions, Cash Flows, Pricer, Solver, Risk, ARSC, Demand, Receipts, Replay) |
 | Linting & Formatting | `ruff` | Active |
 | Static Type Checking | `mypy --strict` | Active |
@@ -149,6 +150,21 @@ uv run --locked --no-editable indenture --help
 uv run --locked --no-editable indenture --version
 ```
 
+### Local Web Workbench (FastAPI + Next.js)
+
+Start the read/compute Python HTTP adapter and Next.js web application in two terminals:
+
+```bash
+# Terminal 1 — FastAPI backend (port 8000)
+uv run --locked --no-editable uvicorn indenture.api.app:app --host 127.0.0.1 --port 8000
+
+# Terminal 2 — Web UI (port 3000, proxying /api/v1/* and /docs to 127.0.0.1:8000)
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web build && pnpm --dir web start
+```
+
+Open `http://127.0.0.1:3000` for the Indenture workbench or `http://127.0.0.1:8000/docs` for OpenAPI / Swagger introspection.
+
 ### Docker Verification
 
 ```bash
@@ -182,11 +198,15 @@ make test-regression     # Governance and layering regression tests
 make test-research       # C2D, ARSC, demand recovery, ablation & CLI research tests
 make test-concurrency    # Sequential vs process-pool INV-11 parity & error isolation tests
 make test-benchmark      # Latency percentiles, scaling parity & cProfile harness tests
+make test-api            # FastAPI OpenAPI & HTTP adapter endpoint tests
 make bench               # Full standard benchmark suite (1..10,000 bonds) -> experiments/output/
 make test                # Full deterministic suite + coverage XML/JUnit XML
 make audit             # Dependency vulnerability scan (pip-audit)
 make build             # Build wheel/sdist and run twine metadata checks
 make check             # Run lint, format-check, typecheck, test, and build
+
+# Frontend quality checks (web/):
+pnpm --dir web typecheck && pnpm --dir web lint && pnpm --dir web test && pnpm --dir web build
 ```
 
 Core tests run offline and exclude optional external-service tests (`-m "not external"`).
@@ -213,7 +233,7 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 
 ## Known Limitations
 
-- **Current implementation scope:** Current modules implement all Release 1 specifications including strict schemas, contract compiler, conventions/calendars/day counts, schedules, Decimal intervals/ARSC, trust gate, cash-flow/pricer/solver/risk, separated observed/order-book demand & CLI, receipts/replay, reproducible C2D/ablation research, sequential/`spawn` batch orchestration & `cProfile` benchmarks, committed sample fixtures, 13-point offline `make run` evaluation, and [SUBMISSION.md](SUBMISSION.md). Local Docker Desktop daemon & registry TLS were unavailable during host runs, so container `CMD ["evaluate"]` image builds/digests remain ready for execution in a Docker-enabled environment.
+- **Current implementation scope:** Current modules implement all Release 1 specifications including strict schemas, contract compiler, conventions/calendars/day counts, schedules, Decimal intervals/ARSC, trust gate, cash-flow/pricer/solver/risk, separated observed/order-book demand & CLI, receipts/replay, reproducible C2D/ablation research, sequential/`spawn` batch orchestration & `cProfile` benchmarks, committed sample fixtures, 13-point offline `make run` evaluation, clean digest-pinned Docker container execution (`make docker-test`, non-root `uid=999`, `~2.43s–2.53s` container evaluation), thin FastAPI HTTP adapter (`src/indenture/api/`), Next.js web workbench (`web/`), and [SUBMISSION.md](SUBMISSION.md). On dependency audits, `pip-audit` passes with `0` Python advisories while `pnpm --dir web audit` reports `9` advisories concentrated in `vitest`/`tinypool` test-runner dev dependencies and `next`'s transitive `postcss` CSS/sourcemap dependency.
 - **Instrument scope (when implemented):** Release 1 targets fixed-rate bullet bonds and zero-coupon bonds under explicit conventions. Floating-rate notes, callable/putable bonds, inflation-linked bonds, and live market-data feeds are explicitly out of scope.
 - **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. The SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
 

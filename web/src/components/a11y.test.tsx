@@ -186,11 +186,12 @@ describe("Phase 8 cross-page accessibility & UI refinements", () => {
     ).toBeInTheDocument();
   });
 
-  it("defines focus-visible, skip-link, and reduced-motion safeguards in globals.css", () => {
+  it("defines focus-visible, skip-link, light theme, and reduced-motion safeguards in globals.css", () => {
     const cssPath = path.resolve(process.cwd(), "src/styles/globals.css");
     const css = fs.readFileSync(cssPath, "utf-8");
     expect(css).toContain(":focus-visible");
     expect(css).toContain(".skip-link");
+    expect(css).toContain("color-scheme: light");
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
   });
 });

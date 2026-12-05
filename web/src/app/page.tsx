@@ -86,8 +86,11 @@ export default function LandingPage() {
 
       <main id="main-content" className="flex-1">
         {/* Hero Section */}
-        <section id="product" className="border-b border-[var(--border-default)] bg-[var(--bg-surface)] py-12 sm:py-16">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        <section
+          id="product"
+          className="scroll-mt-16 min-h-[calc(100svh-3.5rem)] flex items-center border-b border-[var(--border-default)] bg-[var(--bg-surface)] py-12 lg:py-16"
+        >
+          <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-6 space-y-5">
               <StatusBadge value="RELEASE 1 ENGINE" label="DETERMINISTIC PYTHON DECIMAL CORE" tone="neutral" />
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.02em] leading-tight text-[var(--text-primary)]">
@@ -127,10 +130,10 @@ export default function LandingPage() {
         </section>
 
         {/* Core Capabilities */}
-        <section id="capabilities" className="py-12 sm:py-14 border-b border-[var(--border-default)]">
+        <section id="capabilities" className="scroll-mt-16 py-16 lg:py-24 border-b border-[var(--border-default)] bg-[var(--bg-canvas)]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <div className="max-w-2xl mb-8">
-              <h2 className="text-xl font-semibold text-[var(--text-primary)]">
+            <div className="max-w-2xl mb-10">
+              <h2 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)]">
                 Core Institutional Capabilities
               </h2>
               <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
@@ -138,13 +141,17 @@ export default function LandingPage() {
                 simulated live market telemetry.
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {CORE_CAPABILITIES.map((cap) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-5">
+              {CORE_CAPABILITIES.map((cap, idx) => {
                 const Icon = cap.icon;
+                const spanClass =
+                  idx < 3
+                    ? "lg:col-span-2"
+                    : "lg:col-span-3 md:last:col-span-2 lg:last:col-span-3";
                 return (
                   <div
                     key={cap.title}
-                    className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-2.5"
+                    className={`rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-2.5 ${spanClass}`}
                   >
                     <div className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] bg-[var(--accent-primary-tint)] text-[var(--accent-primary)]">
                       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -163,7 +170,7 @@ export default function LandingPage() {
         </section>
 
         {/* Architecture & Honest Research Summary */}
-        <section id="research" className="py-12 sm:py-14 bg-[var(--bg-surface)]">
+        <section id="research" className="scroll-mt-16 py-16 lg:py-24 bg-[var(--bg-surface)]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div className="space-y-3">
               <h2 className="text-xl font-semibold text-[var(--text-primary)]">

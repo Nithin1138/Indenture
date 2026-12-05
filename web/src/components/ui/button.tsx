@@ -44,7 +44,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       {...props}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />}
-      <span>{children}</span>
+      {children}
     </button>
   );
 });

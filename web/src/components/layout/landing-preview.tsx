@@ -106,8 +106,8 @@ export function LandingPreview() {
           loading={checking}
           onClick={handleValidateSample}
         >
-          <FileCheck2 className="h-3.5 w-3.5 mr-1 inline" aria-hidden="true" />
-          Compile via API
+          <FileCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Compile via API</span>
         </Button>
       </CardHeader>
 

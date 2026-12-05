@@ -40,8 +40,27 @@ export const WORKSPACE_NAV_ITEMS: NavItem[] = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const menuTriggerRef = React.useRef<HTMLButtonElement | null>(null);
   const [health, setHealth] = React.useState<HealthResponse | null>(null);
   const [healthOffline, setHealthOffline] = React.useState(false);
+
+  const closeMobileMenu = React.useCallback(() => {
+    setMobileOpen(false);
+    window.requestAnimationFrame(() => {
+      menuTriggerRef.current?.focus();
+    });
+  }, []);
+
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        closeMobileMenu();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen, closeMobileMenu]);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -80,9 +99,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
           <button
             type="button"
-            onClick={() => setMobileOpen(false)}
+            onClick={closeMobileMenu}
             aria-label="Close navigation menu"
-            className="lg:hidden rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            className="lg:hidden rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -143,10 +162,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile slide-over navigation */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workspace navigation menu"
+          className="fixed inset-0 z-50 lg:hidden flex"
+        >
           <div
             className="fixed inset-0 bg-[#172033]/40"
-            onClick={() => setMobileOpen(false)}
+            onClick={closeMobileMenu}
             aria-hidden="true"
           />
           <div className="relative z-10 w-[264px] max-w-[85vw] h-full">{sidebarContent}</div>
@@ -157,10 +181,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Compact mobile top bar */}
         <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-4">
           <button
+            ref={menuTriggerRef}
             type="button"
             onClick={() => setMobileOpen(true)}
+            aria-expanded={mobileOpen}
             aria-label="Open workspace navigation"
-            className="inline-flex items-center gap-2 rounded-[6px] border border-[var(--border-control)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+            className="inline-flex h-9 items-center gap-2 rounded-[6px] border border-[var(--border-control)] px-3 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
           >
             <Menu className="h-4 w-4" aria-hidden="true" />
             <span>Menu</span>

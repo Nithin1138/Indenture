@@ -1,10 +1,18 @@
 import type {
   ApiErrorEnvelope,
+  BatchExecutionResponse,
+  BenchmarkResultsResponse,
   CapabilitiesResponse,
   ErrorDetail,
   FixtureDetailResponse,
   FixtureListResponse,
   HealthResponse,
+  ObservedDemandResponse,
+  OrderBookDemandResponse,
+  PriceValuationRequestPayload,
+  PriceValuationResponse,
+  ReceiptVerificationResponse,
+  ResearchSuiteResponse,
   ValidateTermSheetResponse,
 } from "./api-types";
 
@@ -138,6 +146,108 @@ export async function validateTermSheet(
   return requestJson<ValidateTermSheetResponse>("/api/v1/termsheets/validate", {
     method: "POST",
     body: JSON.stringify({ termsheet }),
+    signal,
+  });
+}
+
+export async function priceValuation(
+  payload: PriceValuationRequestPayload,
+  signal?: AbortSignal
+): Promise<PriceValuationResponse> {
+  return requestJson<PriceValuationResponse>("/api/v1/valuations/price", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+export async function estimateObservedDemand(
+  payload: {
+    demand: Record<string, unknown>;
+    aggregation_mode?: string;
+    exclude_non_positive?: boolean;
+    allow_mixed_observation_types?: boolean;
+  },
+  signal?: AbortSignal
+): Promise<ObservedDemandResponse> {
+  return requestJson<ObservedDemandResponse>("/api/v1/demand/observed", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+export async function analyzeOrderbookDemand(
+  payload: {
+    termsheet: Record<string, unknown>;
+    orderbook: Record<string, unknown>;
+    as_of?: string | null;
+  },
+  signal?: AbortSignal
+): Promise<OrderBookDemandResponse> {
+  return requestJson<OrderBookDemandResponse>("/api/v1/demand/orderbook", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+export async function verifyReceiptDigest(
+  payload: { receipt: Record<string, unknown>; trusted_digest?: string | null },
+  signal?: AbortSignal
+): Promise<ReceiptVerificationResponse> {
+  return requestJson<ReceiptVerificationResponse>("/api/v1/receipts/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+export async function replayReceiptFull(
+  payload: { receipt: Record<string, unknown>; trusted_digest?: string | null },
+  signal?: AbortSignal
+): Promise<ReceiptVerificationResponse> {
+  return requestJson<ReceiptVerificationResponse>("/api/v1/receipts/replay", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+export async function runBatchValuations(
+  payload: {
+    manifest_version: string;
+    batch_id: string;
+    items: unknown[];
+    execution_mode: string;
+    workers: number;
+    parallel_threshold: number;
+  },
+  signal?: AbortSignal
+): Promise<BatchExecutionResponse> {
+  return requestJson<BatchExecutionResponse>("/api/v1/valuations/batch", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+export async function runResearchSuite(
+  forceRefresh = false,
+  signal?: AbortSignal
+): Promise<ResearchSuiteResponse> {
+  return requestJson<ResearchSuiteResponse>("/api/v1/research/run", {
+    method: "POST",
+    body: JSON.stringify({ force_refresh: forceRefresh }),
+    signal,
+  });
+}
+
+export async function fetchBenchmarkResults(
+  signal?: AbortSignal
+): Promise<BenchmarkResultsResponse> {
+  return requestJson<BenchmarkResultsResponse>("/api/v1/research/benchmarks", {
+    method: "GET",
     signal,
   });
 }

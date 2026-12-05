@@ -4,7 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, Calculator, FlaskConical, Layers, RefreshCw, ShieldCheck } from "lucide-react";
 import { fetchCapabilities, fetchFixtures, fetchHealth, IndentureApiError } from "@/lib/api-client";
-import type { CapabilitiesResponse, FixtureSummary, HealthResponse } from "@/lib/api-types";
+import type {
+  CapabilitiesResponse,
+  FixtureSummary,
+  HealthResponse,
+  SessionHistoryEntry,
+} from "@/lib/api-types";
+import { formatDecimalForDisplay, truncateDigest } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable, type TableColumn } from "@/components/ui/data-table";
@@ -52,6 +58,7 @@ export default function OverviewWorkspacePage() {
   const [health, setHealth] = React.useState<HealthResponse | null>(null);
   const [capabilities, setCapabilities] = React.useState<CapabilitiesResponse | null>(null);
   const [fixtures, setFixtures] = React.useState<FixtureSummary[]>([]);
+  const [sessionHistory, setSessionHistory] = React.useState<SessionHistoryEntry[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [apiError, setApiError] = React.useState<IndentureApiError | null>(null);
 
@@ -91,6 +98,17 @@ export default function OverviewWorkspacePage() {
   }, []);
 
   React.useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("indenture.sessionHistory");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setSessionHistory(parsed as SessionHistoryEntry[]);
+        }
+      }
+    } catch {
+      /* sessionStorage unavailable */
+    }
     const controller = new AbortController();
     loadWorkspaceData(controller.signal);
     return () => controller.abort();
@@ -178,30 +196,89 @@ export default function OverviewWorkspacePage() {
         />
       )}
 
-      {/* Session Valuation History — Honest Empty State */}
+      {/* Session Valuation History — Real Session Data Only */}
       <Card>
         <CardHeader>
           <div>
             <CardTitle>Recent Session Valuations</CardTitle>
             <CardDescription>
-              Displays only verified valuations executed in this workbench session — never synthetic portfolio filler.
+              Displays only verified valuations executed in this browser tab — never synthetic portfolio filler.
             </CardDescription>
           </div>
+          {sessionHistory.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                try {
+                  window.sessionStorage.removeItem("indenture.sessionHistory");
+                } catch {
+                  /* noop */
+                }
+                setSessionHistory([]);
+              }}
+            >
+              Clear Session History
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
-          <EmptyState
-            title="No valuations computed in this session yet"
-            description="Submit a fixed-rate bullet or zero-coupon contract in Bond Pricing to inspect cash flows, risk sensitivities, and SHA-256 receipts."
-            action={
-              <Link
-                href="/workspace/pricing"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-4 text-xs font-medium text-[var(--text-inverse)] hover:bg-[var(--accent-primary-hover)] transition-colors"
-              >
-                <span>Start Bond Pricing Workflow</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            }
-          />
+          {sessionHistory.length === 0 ? (
+            <EmptyState
+              title="No valuations computed in this session yet"
+              description="Submit a fixed-rate bullet or zero-coupon contract in Bond Pricing to inspect cash flows, risk sensitivities, and SHA-256 receipts."
+              action={
+                <Link
+                  href="/workspace/pricing"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-4 text-xs font-medium text-[var(--text-inverse)] hover:bg-[var(--accent-primary-hover)] transition-colors"
+                >
+                  <span>Start Bond Pricing Workflow</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              }
+            />
+          ) : (
+            <DataTable
+              caption="Recent valuations computed in this browser session"
+              rows={sessionHistory}
+              rowKey={(row, i) => `${row.calculationHash}-${i}`}
+              columns={[
+                {
+                  key: "instrument",
+                  header: "Instrument",
+                  render: (r) => <span className="font-mono font-semibold">{r.instrumentId}</span>,
+                },
+                {
+                  key: "quote",
+                  header: "Quote Basis",
+                  render: (r) => <span className="font-mono text-xs">{r.quoteType}</span>,
+                },
+                {
+                  key: "dirty",
+                  header: "Dirty Price",
+                  unit: "per 100",
+                  align: "right",
+                  render: (r) => formatDecimalForDisplay(r.dirtyPricePer100, { maxFractionDigits: 6 }),
+                },
+                {
+                  key: "clean",
+                  header: "Clean Price",
+                  unit: "per 100",
+                  align: "right",
+                  render: (r) => formatDecimalForDisplay(r.cleanPricePer100, { maxFractionDigits: 6 }),
+                },
+                {
+                  key: "hash",
+                  header: "Calculation Hash",
+                  render: (r) => (
+                    <code className="tabular-nums-mono text-xs" title={r.calculationHash}>
+                      {truncateDigest(r.calculationHash)}
+                    </code>
+                  ),
+                },
+              ]}
+            />
+          )}
         </CardContent>
       </Card>
 

@@ -43,3 +43,16 @@ export function truncateDigest(digest: string | null | undefined, visibleChars =
   if (digest.length <= visibleChars * 2 + 3) return digest;
   return `${digest.slice(0, visibleChars + 7)}…${digest.slice(-6)}`;
 }
+
+export function downloadTextFile(filename: string, content: string, mimeType = "application/json") {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+

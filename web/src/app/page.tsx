@@ -64,13 +64,21 @@ export default function LandingPage() {
             </Link>
           </nav>
 
-          <Link
-            href="/workspace"
-            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-4 text-xs sm:text-sm font-medium text-[var(--text-inverse)] hover:bg-[var(--accent-primary-hover)] transition-colors whitespace-nowrap"
-          >
-            <span>Open Valuation Workspace</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/workspace/docs"
+              className="md:hidden text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              Docs
+            </Link>
+            <Link
+              href="/workspace"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-4 text-xs sm:text-sm font-medium text-[var(--text-inverse)] hover:bg-[var(--accent-primary-hover)] transition-colors whitespace-nowrap"
+            >
+              <span>Open Valuation Workspace</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </header>
 

@@ -72,7 +72,15 @@ export function DataTable<T>({
 
   return (
     <div className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-surface)] overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="sm:hidden border-b border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+        Swipe or arrow-scroll horizontally to inspect all financial columns.
+      </div>
+      <div
+        role="region"
+        aria-label={`${caption} scrollable table`}
+        tabIndex={0}
+        className="overflow-x-auto"
+      >
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -171,7 +179,7 @@ export function DataTable<T>({
               type="button"
               disabled={clampedPage === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1 disabled:opacity-50 cursor-pointer"
+              className="min-h-8 rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-1 disabled:opacity-50 cursor-pointer"
             >
               Previous
             </button>
@@ -179,7 +187,7 @@ export function DataTable<T>({
               type="button"
               disabled={clampedPage >= totalPages - 1}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1 disabled:opacity-50 cursor-pointer"
+              className="min-h-8 rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-1 disabled:opacity-50 cursor-pointer"
             >
               Next
             </button>

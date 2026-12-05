@@ -1,13 +1,18 @@
-import { ScheduledPhaseView } from "@/components/layout/scheduled-phase-view";
+import { PageHeader } from "@/components/ui/page-header";
+import { ResearchWorkspace } from "@/components/research/research-workspace";
 
 export default function ResearchLabPage() {
   return (
-    <ScheduledPhaseView
-      title="Research Lab"
-      description="Reproducible C2D error propagation, ARSC precision scaling, demand recovery negatives, verification ablations, and performance benchmarks."
-      phaseLabel="PHASE 7"
-      apiEndpoint="POST /api/v1/research/run & GET /api/v1/research/benchmarks"
-      cliCommand="indenture research run --out-dir experiments/output"
-    />
+    <div className="space-y-6">
+      <PageHeader
+        breadcrumbs={[
+          { label: "Workspace", href: "/workspace" },
+          { label: "Research Lab" },
+        ]}
+        title="Research Lab & Performance Telemetry"
+        description="Inspect reproducible Convention-to-Demand propagation, ARSC precision scaling, demand-recovery limitations, safeguard ablations, and measured host scaling benchmarks."
+      />
+      <ResearchWorkspace />
+    </div>
   );
 }

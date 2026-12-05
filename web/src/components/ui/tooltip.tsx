@@ -62,7 +62,7 @@ export function TechnicalDisclosure({
         className
       )}
     >
-      <summary className="flex items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-[var(--text-primary)] cursor-pointer select-none list-none">
+      <summary className="flex items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-[var(--text-primary)] cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden rounded-[8px]">
         <div>
           <span>{title}</span>
           {subtitle && (

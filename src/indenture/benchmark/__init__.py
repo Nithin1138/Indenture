@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from indenture.benchmark.api_load import ApiBenchmarkSummary, ApiScenarioMetrics
 from indenture.benchmark.runner import (
     BenchmarkSuiteResult,
     EnvironmentManifest,
@@ -27,6 +28,8 @@ __all__ = [
     "BENCHMARK_AS_OF_ISO",
     "BENCHMARK_SCHEMA_VERSION",
     "BENCHMARK_SEED",
+    "ApiBenchmarkSummary",
+    "ApiScenarioMetrics",
     "BenchmarkSuiteResult",
     "BenchmarkWorkloadSpec",
     "EnvironmentManifest",

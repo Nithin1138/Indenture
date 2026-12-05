@@ -117,3 +117,35 @@ def test_benchmark_rejects_invalid_worker_bounds_and_serializes_policy_object(
     assert isinstance(rows, list)
     assert isinstance(rows[0]["quality_policy"], dict)
     assert rows[0]["quality_policy"]["policy_id"] == typed_policy.policy_id
+
+
+@pytest.mark.benchmark
+def test_api_concurrency_benchmark_measures_load_rejects_and_server_resources() -> None:
+    """Concurrent Uvicorn HTTP benchmark measures valid/ARSC, stale/invalid 422s, and RSS/CPU."""
+    res = run_benchmark_suite(profile="quick", workers=2, include_api=True)
+    assert res.api_benchmarks is not None
+    ab = res.api_benchmarks
+    assert ab.server_workers == 1
+    assert ab.server_peak_rss_kib > 0
+    assert ab.server_cpu_ms > 0
+    assert [sc.scenario_id for sc in ab.scenarios] == [
+        "api_price_baseline",
+        "api_price_full_arsc_risk",
+        "api_price_stale_reject",
+        "api_price_invalid_contract",
+        "api_batch_50",
+    ]
+    assert all(
+        sc.failed_count == 0 and sc.succeeded_count == sc.total_requests for sc in ab.scenarios
+    )
+    assert all(
+        sc.p50_ms > 0 and sc.p95_ms >= sc.p50_ms and sc.p99_ms >= sc.p95_ms for sc in ab.scenarios
+    )
+    assert all(sc.throughput_req_per_sec > 0 for sc in ab.scenarios)
+
+    canonical = benchmark_to_canonical_dict(res)
+    assert canonical["api_benchmarks"] is not None
+    assert canonical["api_benchmarks"]["server_peak_rss_kib"] == ab.server_peak_rss_kib
+    md = render_benchmark_markdown(res)
+    assert "## 5. Concurrent HTTP API Service Benchmarks" in md
+    assert "O(chunk_size + N)" in md

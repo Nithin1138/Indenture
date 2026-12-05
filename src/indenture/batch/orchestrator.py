@@ -409,7 +409,7 @@ def iter_batch_chunk_valuations(
     workers: int = DEFAULT_MAX_WORKERS,
     parallel_threshold: int = DEFAULT_PARALLEL_THRESHOLD,
 ) -> Iterator[tuple[BatchExecutionMode, int, tuple[BatchItemResult, ...]]]:
-    """Stream deterministic batch valuations with O(chunk_size) worker RAM and O(N) ID hashes."""
+    """Stream batch items in O(chunk_size + N) host RAM (worker chunk + N ID hashes)."""
     _validate_batch_controls(execution_mode, workers, parallel_threshold)
 
     chunk_iter = iter(chunks)

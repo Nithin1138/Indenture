@@ -275,6 +275,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Measure scaling curve in lean mode (emit_receipt=False).",
     )
     bench_parser.add_argument(
+        "--include-api",
+        action="store_true",
+        help="Include concurrent FastAPI/Uvicorn HTTP load benchmarks (standard default).",
+    )
+    bench_parser.add_argument(
         "--out-dir",
         help="Optional directory to write raw_benchmark_results.json and BENCHMARK_RESULTS.md.",
     )
@@ -1306,6 +1311,7 @@ def _handle_benchmark(args: argparse.Namespace) -> int:
             workers=workers_arg,
             include_100k=bool(args.include_100k),
             lean=bool(args.lean),
+            include_api=True if bool(args.include_api) else None,
         )
         canonical_payload = benchmark_to_canonical_dict(suite)
         report_md = render_benchmark_markdown(suite)

@@ -25,6 +25,11 @@ from indenture.batch import (
     BatchItemSpec,
     run_batch_valuations,
 )
+from indenture.benchmark.api_load import (
+    ApiBenchmarkSummary,
+    ApiScenarioMetrics,
+    run_api_concurrency_benchmark,
+)
 from indenture.benchmark.workloads import (
     BENCHMARK_AS_OF_ISO,
     BENCHMARK_SCHEMA_VERSION,
@@ -183,6 +188,7 @@ class BenchmarkSuiteResult:
     cprofile_hotspots: tuple[ProfileHotspotRecord, ...]
     max_worker_rss_kib: int = 0
     ipc_cprofile_hotspots: tuple[ProfileHotspotRecord, ...] = ()
+    api_benchmarks: ApiBenchmarkSummary | None = None
 
 
 def _measure_single_workload(
@@ -338,6 +344,7 @@ def run_benchmark_suite(
     workers: int | None = None,
     include_100k: bool = False,
     lean: bool = False,
+    include_api: bool | None = None,
 ) -> BenchmarkSuiteResult:
     """Execute reproducible single-bond, scaling, break-even, and cProfile benchmarks."""
     if profile not in {"quick", "standard"}:
@@ -520,6 +527,8 @@ def run_benchmark_suite(
 
     hotspots = _measure_cprofile_hotspots(cprof_count)
     ipc_hotspots = _measure_ipc_cprofile_hotspots(cprof_count)
+    run_api = (profile == "standard") if include_api is None else include_api
+    api_summary = run_api_concurrency_benchmark(profile=profile) if run_api else None
     return BenchmarkSuiteResult(
         schema_version=BENCHMARK_SCHEMA_VERSION,
         profile=profile,
@@ -534,6 +543,7 @@ def run_benchmark_suite(
         max_worker_rss_kib=_max_child_rss_kib(),
         cprofile_hotspots=hotspots,
         ipc_cprofile_hotspots=ipc_hotspots,
+        api_benchmarks=api_summary,
     )
 
 
@@ -555,7 +565,40 @@ def benchmark_to_canonical_dict(result: BenchmarkSuiteResult) -> dict[str, Any]:
             "workload_id": m.workload_id,
         }
 
+    def _api_sc(s: ApiScenarioMetrics) -> dict[str, Any]:
+        return {
+            "concurrency": s.concurrency,
+            "effective_valuations_per_sec": canonical_output_decimal_str(
+                s.effective_valuations_per_sec
+            ),
+            "expected_status": s.expected_status,
+            "failed_count": s.failed_count,
+            "items_per_request": s.items_per_request,
+            "label": s.label,
+            "method": s.method,
+            "p50_ms": canonical_output_decimal_str(s.p50_ms),
+            "p95_ms": canonical_output_decimal_str(s.p95_ms),
+            "p99_ms": canonical_output_decimal_str(s.p99_ms),
+            "path": s.path,
+            "scenario_id": s.scenario_id,
+            "succeeded_count": s.succeeded_count,
+            "throughput_req_per_sec": canonical_output_decimal_str(s.throughput_req_per_sec),
+            "total_requests": s.total_requests,
+            "wall_ms": canonical_output_decimal_str(s.wall_ms),
+        }
+
     return {
+        "api_benchmarks": (
+            {
+                "scenarios": [_api_sc(sc) for sc in result.api_benchmarks.scenarios],
+                "server_cpu_ms": canonical_output_decimal_str(result.api_benchmarks.server_cpu_ms),
+                "server_peak_rss_kib": result.api_benchmarks.server_peak_rss_kib,
+                "server_workers": result.api_benchmarks.server_workers,
+                "transport": result.api_benchmarks.transport,
+            }
+            if result.api_benchmarks is not None
+            else None
+        ),
         "cprofile_hotspots": [
             {
                 "call_count": h.call_count,
@@ -707,10 +750,37 @@ def render_benchmark_markdown(result: BenchmarkSuiteResult) -> str:
             f"`{hp.cumulative_seconds:.4f}` | `{hp.share_of_total_pct:.2f}%` |"
         )
 
+    if result.api_benchmarks is not None:
+        ab = result.api_benchmarks
+        lines.extend(
+            [
+                "",
+                "## 5. Concurrent HTTP API Service Benchmarks (`FastAPI + Uvicorn`)",
+                "",
+                f"- **Server Process (`{ab.transport}`, `workers={ab.server_workers}`):** "
+                f"Process CPU time `{ab.server_cpu_ms:.2f}` ms | "
+                f"Peak Server RSS `{ab.server_peak_rss_kib}` KiB",
+                "",
+                "| Scenario | Conc | Reqs | Status | OK/Fail | P50 (ms) | P95 (ms) | "
+                "P99 (ms) | Req/s | Eff val/s |",
+                "|---|---:|---:|---:|:---:|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for api_sc in ab.scenarios:
+            lines.append(
+                f"| `{api_sc.scenario_id}` ({api_sc.label}) | `{api_sc.concurrency}` | "
+                f"`{api_sc.total_requests}` | `{api_sc.expected_status}` | "
+                f"`{api_sc.succeeded_count}/{api_sc.failed_count}` | `{api_sc.p50_ms:.3f}` | "
+                f"`{api_sc.p95_ms:.3f}` | `{api_sc.p99_ms:.3f}` | "
+                f"`{api_sc.throughput_req_per_sec:.1f}` | "
+                f"`{api_sc.effective_valuations_per_sec:.1f}` |"
+            )
+
+    analysis_sec = "6" if result.api_benchmarks is not None else "5"
     lines.extend(
         [
             "",
-            "## 5. Ten-Times Workload & Bottleneck Analysis (`PRD §16.4`)",
+            f"## {analysis_sec}. Ten-Times Workload & Bottleneck Analysis (`PRD §16.4`)",
             "",
             "- **IPC & Process Startup vs. Serialization:** Spawn-isolated process pools pay "
             f"`{result.pool_startup_overhead_ms:.2f}` ms startup plus Pydantic/JSON term-sheet "
@@ -723,14 +793,15 @@ def render_benchmark_markdown(result: BenchmarkSuiteResult) -> str:
             "measured CPU distribution above balanced across dict traversal, `Decimal` "
             "formatting/exponentials, and schema validation, pointing to fingerprint-keyed "
             "schedule caching as the main 10x optimization for static contract quote ticks.",
-            "- **Bounded Batch & Memory Safety:** Full-receipt monolithic scaling (`1..10,000` "
-            "with sequential vs. spawn parity) drives parent process peak RSS to "
-            f"`{result.peak_rss_kib}` KiB (`RUSAGE_SELF`) and single-worker peak RSS to "
+            "- **Bounded Batch & Memory Safety (`O(chunk_size + N)`):** Full-receipt monolithic "
+            "scaling (`1..10,000` with sequential vs. spawn parity) drives parent process peak RSS "
+            f"to `{result.peak_rss_kib}` KiB (`RUSAGE_SELF`) and single-worker peak RSS to "
             f"`{result.max_worker_rss_kib}` KiB (`RUSAGE_CHILDREN`) due to materialized `~51 KB` "
             "receipts; `N=10,000` lean vs. `N=100,000` lean isolates exact `10x` compute scaling "
-            "without full receipt allocation, and `indenture batch --lean --ndjson-out` streams "
-            "items/receipts in `O(chunk_size)` worker RAM while retaining `O(N)` 32-byte ID hashes "
-            "for global `item_id` deduplication up to `MAX_BATCH_ITEMS=100,000`.",
+            "without full receipt allocation, and `indenture batch --lean --ndjson-out` uses "
+            "`O(chunk_size + N)` total host memory (`O(chunk_size)` bounded worker/receipt RAM "
+            "plus `O(N)` 32-byte SHA-256 `item_id` deduplication hashes up to "
+            "`MAX_BATCH_ITEMS=100,000`).",
         ]
     )
     return "\n".join(lines) + "\n"

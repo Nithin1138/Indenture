@@ -1,6 +1,6 @@
 # Convention Comparison Matrix (`Phase 1`)
 
-**Status:** Phase 1 Reference Matrix  
+**Status:** Active Reference Matrix (`v0.1.0`)  
 **Date:** 2026-12-05  
 **Product:** Indenture
 

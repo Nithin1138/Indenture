@@ -1,6 +1,6 @@
 # Research Methodology
 
-> **Status:** Reproducible research suite (`indenture.research`, `indenture research run`) implemented with frozen development/held-out seeds (`20261205` / `20261206`) and independent analytical ground truth; verified outputs published in [`reports/EXPERIMENT_RESULTS.md`](../../reports/EXPERIMENT_RESULTS.md). Performance scaling benchmarks remain planned.
+> **Status:** Active & Implemented — Reproducible C2D, ARSC, demand-recovery, ablation, and performance/scaling runners (`indenture.research`, `indenture.benchmark`) implemented with frozen seeds (`20261205` / `20261206`) and independent ground truth; verified outputs published in [`reports/EXPERIMENT_RESULTS.md`](../../reports/EXPERIMENT_RESULTS.md) and [`reports/BENCHMARK_RESULTS.md`](../../reports/BENCHMARK_RESULTS.md).
 
 Indenture investigates how contractual bond conventions, numerical rounding policies, and demand-estimation methodologies interact in an applied, reproducible computational-finance framework.
 
@@ -12,8 +12,10 @@ Indenture investigates how contractual bond conventions, numerical rounding poli
 - **RQ4 (Demand Estimator Recovery):** Under what order-book conditions do two-point arc elasticity and multi-point estimators accurately recover known synthetic demand parameters or fail?
 - **RQ5 (Verification Effectiveness):** Which verification components detect which classes of injected defects?
 
-## Provenance Rules
+## Provenance Rules & Empirical Limitations
 
 - Demand estimation (`OBSERVED_PRICE_QUANTITY` vs. `ORDERBOOK_IMPLIED`) and data provenance (`EMPIRICAL` vs. `SYNTHETIC_EXPERIMENT`) are tracked as separate fields and prominently labelled.
 - Hypotheses are evaluated against independent ground-truth fixtures and fixed random seeds; null or negative findings are reported transparently.
+- **Observed Demand Noise Sensitivity (`isoelastic_noisy_narrow`):** Under narrow price dispersion (`99.50`–`100.50`) with log-quantity noise (`0.04`), log-log OLS estimation broke down (`0.3733` vs. true `-2.5000`, relative error `1.1493`), demonstrating sign inversion and extreme variance amplification when price variance is small relative to residual demand shocks.
+- **Concentrated Order-Book Step Cliff (`concentrated_whale_stress_book`):** When a single large order (`500` lots) dominates small retail bids, stepwise interval arc elasticity (`-33.6667` vs. heterogeneous `-13.9913`, relative difference `1.4062`) reflects localized step-threshold cliffs rather than a smooth market-wide elasticity curve; empirical causal identification also remains limited by endogeneity and unobserved demand shifts.
 - See [`RESEARCH.md`](RESEARCH.md) for the full charter and [`SOURCES.md`](SOURCES.md) for authoritative references.

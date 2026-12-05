@@ -1,6 +1,6 @@
 # Datasets
 
-> **Status:** Scaffold placeholder; no datasets or fixtures are committed yet.
+> **Status:** Sample synthetic evaluation fixtures are committed under [`fixtures/`](../fixtures/README.md) (`SYNTHETIC_EXPERIMENT` / `SYNTHETIC_EVAL_FEED`); local working datasets and experiment artifacts under `datasets/local/`, `datasets/private/`, and `experiments/output/` remain Git-ignored.
 
 ## Data Governance Rules
 

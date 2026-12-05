@@ -74,8 +74,20 @@ datasets/local/
 *.parquet
 *.feather
 
-# Build and test artifacts
+# Build, test, and archive artifacts
 junit.xml
 coverage.xml
 test-results/
 benchmark-results/
+*.zip
+
+# Node / Next.js frontend
+/.pnpm-store/
+/web/.pnpm-store/
+/web/node_modules/
+/web/.next/
+/web/out/
+/web/coverage/
+/web/playwright-report/
+/web/test-results/
+/web/*.tsbuildinfo

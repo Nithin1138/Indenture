@@ -1,6 +1,6 @@
 # Scope Freeze, Assumptions, and Risk Register
 
-**Status:** Phase 0 Scope Baseline  
+**Status:** Release 1 Implemented (`v0.1.0`; Web Workbench Extension in Phase 0 Audit)  
 **Date:** 2026-12-05  
 **Product:** Indenture
 
@@ -29,13 +29,13 @@
 
 ### Explicitly Out of Scope (Deferred / Non-Goals)
 
-- **Release 1.1 Candidates (deferred until Release 1 gates pass):** Discount-curve pricing with log-linear interpolation, fixed-rate amortizing bonds, ex-coupon rules after validated specification, additional day-count conventions (`30E_360_ISDA`, `ACT_365L`, `ACT_ACT_AFB`), automated mutation-testing tooling (e.g., `mutmut`), and an optional local FastAPI/HTMX workbench.
+- **Release 1.1 Candidates:** Discount-curve pricing with log-linear interpolation, fixed-rate amortizing bonds, ex-coupon rules after validated specification, additional day-count conventions (`30E_360_ISDA`, `ACT_365L`, `ACT_ACT_AFB`), and automated mutation-testing tooling (e.g., `mutmut`). The local FastAPI + Next.js/TypeScript web workbench has entered **Web Phase 0 Audit** strictly as an adapter over the preserved Release 1 engine.
 - **Future / Non-Goals:** Floating-rate notes, callable/putable bonds or embedded options, inflation-linked bonds, multi-currency FX curves, live market-data terminals/broker APIs, multi-tenant auth, and microservices/Kafka/Kubernetes infrastructure.
 
 ### Runtime & Dependency Freeze
 
 - **Python compatibility:** `>=3.12,<3.15` in `pyproject.toml`, with Python `3.12` pinned as the deterministic baseline in `.python-version` and `Dockerfile`.
-- **Container pinning note:** `Dockerfile` currently uses `python:3.12-slim-bookworm` during scaffold/development and will pin immutable `@sha256:` image digests at the Phase 13 release freeze (`P13-T2.2`).
+- **Container pinning note:** `Dockerfile` uses `python:3.12-slim-bookworm` and `ghcr.io/astral-sh/uv:0.11.13`. Because Docker Desktop daemon and registry TLS access were unavailable on the local macOS build host, immutable `@sha256:` image-digest pinning and container verification remain open pending a Docker-enabled host.
 - **Packaging:** `uv` + `hatchling` + committed `uv.lock`.
 - **Runtime dependency minimalism:** Only `pydantic>=2.10,<3.0` at runtime; numerical math uses Python's standard library `decimal` module. Dev/test dependencies (`pytest`, `pytest-cov`, `hypothesis`, `ruff`, `mypy`, `pip-audit`, `twine`) remain isolated in `[dependency-groups].dev`. Optional test-only differential libraries (e.g., QuantLib) require platform/license/mapping verification before adoption and must never enter runtime dependencies.
 

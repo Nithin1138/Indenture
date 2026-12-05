@@ -176,6 +176,7 @@ def test_core_packages_contain_no_float_literals(repo_root: Path) -> None:
         "batch",
         "benchmark",
         "evaluation",
+        "api",
     ):
         pkg_dir = repo_root / "src" / "indenture" / subpkg
         for py_file in pkg_dir.rglob("*.py"):
@@ -287,7 +288,7 @@ def test_batch_layer_isolates_from_research_benchmark_cli_and_network(repo_root:
         "random",
         "secrets",
     }
-    forbidden_indenture = {"cli", "research", "benchmark", "evaluation"}
+    forbidden_indenture = {"cli", "research", "benchmark", "evaluation", "api"}
     batch_dir = repo_root / "src" / "indenture" / "batch"
     for py_file in batch_dir.rglob("*.py"):
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))

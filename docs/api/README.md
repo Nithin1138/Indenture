@@ -73,5 +73,53 @@ Executes the self-contained 13-point offline evaluation showcase (`make run`, `P
 - `indenture.batch` — `DEFAULT_PARALLEL_THRESHOLD`, `DEFAULT_MAX_WORKERS`, `MAX_BATCH_WORKERS`, `MAX_BATCH_ITEMS`, `BatchExecutionMode`, `BatchItemSpec`, `BatchItemResult`, `BatchExecutionResult`, `parse_batch_manifest_mapping`, and `run_batch_valuations`.
 - `indenture.benchmark` — `BENCHMARK_SCHEMA_VERSION`, `BENCHMARK_SEED`, `build_single_workloads`, `build_mixed_batch_items`, `run_benchmark_suite`, `benchmark_to_canonical_dict`, and `render_benchmark_markdown`.
 - `indenture.evaluation` — `run_evaluation_showcase` backing `make run` / `indenture evaluate`.
+- `indenture.api` — Layer-4 FastAPI HTTP adapter (`create_app`, `app`) delegating strictly to Layer 1–3 interfaces with zero duplicated math or CLI subprocess invocations.
 
 All planned Release 1 CLI subcommands (`status`, `validate`, `price`, `replay`, `verify`, `research run`, `batch`, `benchmark`, `demand observed`, `demand orderbook`, `evaluate`) are implemented.
+
+## Implemented HTTP & OpenAPI Adapter (`src/indenture/api/`)
+
+Run locally with Uvicorn after syncing dependencies (`make sync`):
+
+```bash
+uv run --locked --no-editable uvicorn indenture.api.app:app --host 127.0.0.1 --port 8000
+```
+
+- Interactive OpenAPI / Swagger documentation: `GET /docs`, `GET /redoc`, and machine schema `GET /openapi.json`.
+- **Precision & Safety Guarantees:** All financial numbers cross JSON strictly as base-10 ASCII decimal strings (binary floats rejected at boundary); raw ASGI middleware rejects payloads `> 5 MiB` (`413`), duplicate JSON keys (`400`), `NaN`/`Infinity` (`400`), and non-object roots (`400`); CORS defaults to explicit localhost origins (`http://localhost:3000`, `http://127.0.0.1:3000`, configurable via `INDENTURE_CORS_ORIGINS` without wildcards).
+
+### REST Endpoints (`/api/v1/...`)
+
+| Method & Path | Engine Backing | Request / Response Contract Summary |
+|---|---|---|
+| `GET /api/v1/health` | `indenture.__version__`, `PROJECT_STATUS` | Returns `{ status: "OK", product, package, version, project_status, api_schema_version, python_version }`. |
+| `GET /api/v1/capabilities` | Domain enums & calendar registry | Exposes Release 1 instrument types, 6 day counts, calendars, BDC/stub/roll rules, ARSC ladder, HTTP limits (`5 MiB`, `1000` sync batch items), and `unsupported_scope_notice`. |
+| `GET /api/v1/fixtures` & `GET /api/v1/fixtures/{fixture_id}` | Allow-listed `fixtures/` catalog | Read-only sample manifests (`404` on unknown IDs; never accepts browser filesystem paths). |
+| `POST /api/v1/termsheets/validate` | `compile_term_sheet` | Accepts `{ termsheet }` -> returns HTTP `200` with `{ status: "VALID" \| "INVALID", instrument_id, convention_fingerprint, canonical_contract, provenance, errors }`. |
+| `POST /api/v1/valuations/price` | Full single-bond pipeline | Accepts `{ termsheet, market, as_of, policy, target_data_type?, include_arsc, include_risk }` -> returns HTTP `200` valuation, `trust_gate` (`ACCEPT`/`WARN`), `cash_flow_traces`, optional `risk_metrics`, optional forward `arsc_certificate`, and canonical `receipt` (`422` on validation/domain/trust rejection). |
+| `POST /api/v1/valuations/batch` | `parse_batch_manifest_mapping`, `run_batch_valuations` | Accepts `{ manifest_version, batch_id, items, execution_mode, workers, parallel_threshold }` capped at `<= 1000` items (`413` above limit with CLI guidance); isolates failing items cleanly while preserving input order (`INV-11`). |
+| `POST /api/v1/demand/observed` | `estimate_two_point_arc_elasticity`, `estimate_log_log_elasticity` | Mode A endpoint; returns `method`, `data_provenance`, decimal elasticity, diagnostics/95% CIs, warnings, and non-causality caveats. |
+| `POST /api/v1/demand/orderbook` | `build_orderbook_demand_curve`, `clear_order_book_auction` | Mode B endpoint accepting `{ termsheet, orderbook, as_of? }`; returns nonlinear kernel reservation prices, stepwise `steps[]`, and optional clearing `auction`. |
+| `POST /api/v1/receipts/verify` | Canonical digest & version check | Accepts `{ receipt, trusted_digest? }` -> verifies versions, metadata hash, stage hashes, and `calculation_hash` without full pipeline replay (`VERIFIED`/`MISMATCH`/`UNSUPPORTED_VERSION`) + `integrity_notice`. |
+| `POST /api/v1/receipts/replay` | `verify_and_replay_receipt` | Accepts `{ receipt, trusted_digest? }` -> performs deterministic full-pipeline replay, `stage_comparisons[]`, mismatch diagnostics, and `replayed_receipt`. |
+| `POST /api/v1/research/run` & `GET /api/v1/research/benchmarks` | `run_all_research_experiments`, `run_benchmark_suite` | Serves seeded C2D/ARSC/demand/ablation results (`~1.5s`) and recorded standard (`experiments/output/raw_benchmark_results.json`) or live quick benchmark telemetry. |
+
+### Error Envelope Format
+
+All `400`, `404`, `413`, and `422` failures return:
+
+```json
+{
+  "status": "ERROR",
+  "error_category": "INPUT_ERROR | VALIDATION_ERROR | CALCULATION_ERROR",
+  "errors": [
+    {
+      "code": "...",
+      "field_path": "...",
+      "message": "...",
+      "remediation": "...",
+      "value_preview": null
+    }
+  ]
+}
+```

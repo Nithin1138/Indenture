@@ -16,6 +16,7 @@ __pycache__/
 .eggs/
 dist/
 build/
+*.zip
 .pytest_cache/
 .hypothesis/
 .mypy_cache/

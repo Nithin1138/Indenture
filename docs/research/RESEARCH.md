@@ -1,6 +1,6 @@
 # Indenture Research Charter
 
-**Status:** Phase 0 Research Charter Baseline  
+**Status:** Active & Implemented (`indenture.research`, Release 1 Core Complete)  
 **Date:** 2026-12-05  
 **Product:** Indenture  
 **Domain:** Applied Computational Finance & Fixed-Income Verification

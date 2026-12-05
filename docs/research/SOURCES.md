@@ -1,6 +1,6 @@
 # Authoritative Sources and Technical References
 
-**Status:** Phase 0 Baseline  
+**Status:** Active Reference Baseline (`v0.1.0`)  
 **Date:** 2026-12-05  
 **Purpose:** Track normative financial standards, official documentation, academic literature, and usage boundaries informing Indenture's design.
 

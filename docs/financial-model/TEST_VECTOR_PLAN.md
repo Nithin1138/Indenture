@@ -1,6 +1,6 @@
 # Test-Vector Plan (`Phase 1`)
 
-**Status:** Phase 1 Verification Blueprint  
+**Status:** Active Verification Matrix (`v0.1.0`; implemented in `tests/golden/`, `tests/conformance/`, `tests/differential/`, and `tests/numerical/`)  
 **Date:** 2026-12-05  
 **Product:** Indenture
 

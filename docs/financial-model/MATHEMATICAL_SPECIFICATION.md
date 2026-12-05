@@ -1,6 +1,6 @@
 # Mathematical Specification (`Phase 1`)
 
-**Status:** Phase 1 Specification Baseline (remediated after independent fixed-income & quantitative reviews)  
+**Status:** Active Specification (`v0.1.0`; implemented & verified across golden, differential, invariant, and ARSC suites)  
 **Date:** 2026-12-05  
 **Product:** Indenture  
 **Scope:** Release 1 fixed-rate bullet bonds and zero-coupon bonds (cum-coupon only)

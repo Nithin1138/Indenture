@@ -1,0 +1,122 @@
+@import "tailwindcss";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+
+:root {
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eef1f5;
+  --bg-hover: #f2f4f7;
+
+  --text-primary: #172033;
+  --text-secondary: #525d70;
+  --text-muted: #667085;
+  --text-inverse: #ffffff;
+
+  --accent-primary: #244b73;
+  --accent-primary-hover: #1c3b5c;
+  --accent-primary-tint: #eef4fa;
+  --accent-secondary: #1f6361;
+  --accent-secondary-graphic: #2c7a78;
+  --accent-secondary-tint: #ebf5f4;
+
+  --border-default: #e4e7ec;
+  --border-control: #8a94a6;
+  --border-focus: #244b73;
+
+  --status-success-ink: #116b49;
+  --status-success-graphic: #16845b;
+  --status-success-bg: #ecfdf3;
+  --status-success-border: #a6e9c9;
+
+  --status-warning-ink: #8a4f09;
+  --status-warning-ink-white: #92540a;
+  --status-warning-graphic: #b7791f;
+  --status-warning-bg: #fef6e7;
+  --status-warning-border: #f5d08a;
+
+  --status-error-ink: #b42331;
+  --status-error-graphic: #c43d4b;
+  --status-error-bg: #fef2f3;
+  --status-error-border: #f6b8bf;
+
+  --status-neutral-ink: #475467;
+  --status-neutral-bg: #f2f4f7;
+  --status-neutral-border: #d0d5dd;
+}
+
+@theme {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-hover: var(--bg-hover);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-navy: var(--accent-primary);
+  --color-navy-hover: var(--accent-primary-hover);
+  --color-navy-tint: var(--accent-primary-tint);
+  --color-teal: var(--accent-secondary);
+  --color-teal-graphic: var(--accent-secondary-graphic);
+  --color-teal-tint: var(--accent-secondary-tint);
+  --color-hairline: var(--border-default);
+  --color-control: var(--border-control);
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.tabular-nums-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.tabular-nums-sans {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 60;
+  background: var(--accent-primary);
+  color: var(--text-inverse);
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 0 0 6px 0;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -32,7 +32,9 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
+  "fastapi>=0.115,<1.0",
   "pydantic>=2.10,<3.0",
+  "uvicorn>=0.34,<1.0",
 ]
 
 [project.urls]
@@ -45,6 +47,7 @@ indenture = "indenture.cli:main"
 
 [dependency-groups]
 dev = [
+  "httpx>=0.28,<1.0",
   "hypothesis>=6.115,<7.0",
   "mypy>=1.13,<2.0",
   "pip-audit>=2.7,<3.0",
@@ -104,6 +107,7 @@ markers = [
   "research: Reproducible C2D, ARSC, demand-recovery, and ablation research experiments",
   "concurrency: Sequential vs process-pool batch determinism and parity tests",
   "benchmark: Reproducible latency, throughput, scaling, and cProfile harness tests",
+  "api: FastAPI HTTP adapter schema, routing, error, security, and boundary tests",
   "external: Tests requiring optional external services (excluded from default runs)",
 ]
 

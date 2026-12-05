@@ -1,6 +1,6 @@
 # Architecture Overview
 
-> **Status:** Core valuation, trust-gate, ARSC interval, demand, canonical receipt, and deterministic replay layers implemented (`domain`, `provenance`, `schema`, `compiler`, `conventions`, `schedule`, `numerics`, `marketdata`, `cashflows`, `pricing`, `risk`, `demand`, `receipts`, `replay`, `cli.py`); batch orchestration and research experiment layers remain planned.
+> **Status:** Core valuation, trust-gate, ARSC interval, demand, canonical receipt, deterministic replay, and research experiment layers implemented (`domain`, `provenance`, `schema`, `compiler`, `conventions`, `schedule`, `numerics`, `marketdata`, `cashflows`, `pricing`, `risk`, `demand`, `receipts`, `replay`, `research`, `cli.py`); batch orchestration remains planned.
 
 Indenture is structured as a **modular monolith** with a pure financial calculation kernel isolated from I/O adapters, schema validation, and experimental runners.
 
@@ -15,7 +15,7 @@ Indenture is structured as a **modular monolith** with a pure financial calculat
 3. **Evidence & Orchestration** (`receipts/`, `replay/`, `cli.py` active; `batch/` planned):
    - Serializes canonical calculation payloads without altering calculation results.
    - Isolates per-item batch errors and initializes explicit `Decimal` contexts in worker processes.
-4. **Research Layer** (`research/`, `experiments/`):
-   - Invokes the production engine solely through stable public interfaces.
+4. **Research Layer** (`research/` active; `experiments/`):
+   - Invokes the production engine solely through stable public interfaces and reports results transparently under pinned seeds without importing back into Layer 1–3 modules.
 
 See [`docs/product/PRD.md`](../product/PRD.md) Section 10 for the complete module catalog and data contracts.

@@ -1,4 +1,4 @@
-\"""Unit and invariant tests for the market-data trust gate and snapshot binding (INV-07, INV-09)."""
+"""Unit and invariant tests for market-data trust gate and snapshot binding."""
 
 from __future__ import annotations
 

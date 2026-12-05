@@ -1,4 +1,4 @@
-.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test-metamorphic test-numerical test-demand test-replay test-invariant test-differential test-adversarial test-fault-injection test test-fast audit build check run docker-build docker-test clean
+.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test-metamorphic test-numerical test-demand test-replay test-invariant test-differential test-adversarial test-fault-injection test-research test test-fast audit build check run docker-build docker-test clean
 
 UV ?= uv
 
@@ -58,6 +58,9 @@ test-adversarial:
 
 test-fault-injection:
 	$(UV) run --locked --no-editable pytest tests/fault_injection -m "not external"
+
+test-research:
+	$(UV) run --locked --no-editable pytest tests/research -m "not external"
 
 test:
 	$(UV) run --locked --no-editable pytest -m "not external" --cov=indenture --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=junit.xml

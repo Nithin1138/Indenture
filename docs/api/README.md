@@ -8,7 +8,7 @@ Prints the installed package version (`indenture 0.1.0`).
 
 ### `indenture status`
 
-Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`verification-hardened`).
+Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`research-experiments-ready`).
 
 ### `indenture validate --termsheet <path>`
 
@@ -29,6 +29,10 @@ Checks receipt schema/engine/algorithm version compatibility (`UNSUPPORTED_VERSI
 
 Runs the same integrity, version compatibility, `INV-12`, and full-pipeline replay check as `replay` without writing an output receipt file.
 
+### `indenture research run [--out-dir <dir>]`
+
+Executes the deterministic research pipeline (`indenture.research.runner.run_all_research_experiments`) across frozen development (`20261205`) and held-out (`20261206`) corpora, emits a concise JSON verdict summary (`H1`–`H5`, `config_hash`, `dataset_hash`), and optionally writes raw canonical JSON (`raw_results.json`) and Markdown (`EXPERIMENT_RESULTS.md`) when `--out-dir` is supplied (default `None`, no files written).
+
 ## Implemented Python Modules
 
 - `indenture.domain` — Pure immutable domain contracts (`CanonicalBondContract`), enums (`ReplayOutcome`), decimal bounds/canonicalization (`parse_strict_decimal`, `canonical_decimal_str`, `canonical_output_decimal_str`), `canonical_json_encode`, `sha256_canonical_json`, and typed `IndentureError` / `ErrorCode`.
@@ -45,6 +49,7 @@ Runs the same integrity, version compatibility, `INV-12`, and full-pipeline repl
 - `indenture.demand` — Separated `observed`, `orderbook`, and seeded `synthetic` demand/auction modules.
 - `indenture.receipts` — `RECEIPT_SCHEMA_VERSION`, `INTEGRITY_LIMITATION_NOTICE`, `ReceiptAlgorithmVersions`, `StageDigests`, `ValuationEvidenceReceipt`, `compute_receipt_calculation_hash`, and `build_valuation_receipt`.
 - `indenture.replay` — `StageComparison`, `ReplayVerificationResult`, and `verify_and_replay_receipt`.
+- `indenture.research` — `DEVELOPMENT_SEED`, `HELD_OUT_SEED`, `PERTURBATION_CATALOG`, `RESEARCH_GENERATOR_VERSION`, `independent_analytic_dirty_price_per_100`, `run_c2d_study`, `run_arsc_study`, `run_demand_recovery_study`, `run_ablation_study`, `run_all_research_experiments`, `suite_to_canonical_dict`, and `render_markdown_report`.
 
 ## Planned CLI Surface
 
@@ -52,5 +57,4 @@ The following subcommands are specified in [`docs/product/PRD.md`](../product/PR
 
 - `indenture batch` — Deterministic sequential/parallel batch valuation.
 - `indenture demand observed` / `indenture demand orderbook` — CLI wrappers for separated demand-elasticity pipelines.
-- `indenture research run` — Reproducible C2D, ARSC, and ablation experiment suites.
 - `indenture benchmark` — Throughput and tail-latency measurement harness.

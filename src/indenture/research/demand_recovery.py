@@ -1,0 +1,253 @@
+"""Synthetic demand estimator recovery study across clean and stress regimes (RQ4, H4)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from indenture.cashflows import generate_cash_flows
+from indenture.compiler import compile_term_sheet
+from indenture.conventions import DEFAULT_CALENDAR_REGISTRY
+from indenture.demand import (
+    compute_stepwise_arc_elasticity,
+    estimate_log_log_elasticity,
+    generate_concentrated_stress_order_book,
+    generate_heterogeneous_order_book,
+    generate_isoelastic_observed_demand,
+    generate_yield_exponential_demand,
+    transform_yield_elasticity_to_price,
+)
+from indenture.demand.orderbook import build_orderbook_demand_curve
+from indenture.domain.enums import DataProvenance, DemandEstimationMode, PriceBasis
+from indenture.numerics import DEFAULT_DECIMAL_POLICY, DecimalPolicy, build_decimal_context
+from indenture.pricing import price_bond_from_yield
+from indenture.research.corpus import DEVELOPMENT_SEED, build_development_scenarios
+from indenture.research.models import (
+    DemandRecoveryRecord,
+    DemandRecoveryStudyResult,
+    HypothesisVerdict,
+)
+from indenture.schedule import compile_schedule
+
+
+def run_demand_recovery_study(
+    *,
+    policy: DecimalPolicy = DEFAULT_DECIMAL_POLICY,
+) -> DemandRecoveryStudyResult:
+    """Benchmark demand elasticity recovery from clean isoelastic to noisy/concentrated books."""
+    ctx = build_decimal_context(policy)
+    spec = build_development_scenarios()[0]
+    contract = compile_term_sheet(spec.termsheet).contract
+    cal = DEFAULT_CALENDAR_REGISTRY.get(
+        contract.schedule.calendar_id, contract.schedule.calendar_version
+    )
+    sched = compile_schedule(contract, cal)
+    ledger = generate_cash_flows(contract, sched, policy=policy)
+
+    records: list[DemandRecoveryRecord] = []
+
+    # Regime 0 (stress_level=0): Clean high-dispersion isoelastic observed demand
+    true_eps = Decimal("-2.50")
+    prices_wide = [
+        Decimal("92"),
+        Decimal("96"),
+        Decimal("100"),
+        Decimal("104"),
+        Decimal("108"),
+        Decimal("112"),
+    ]
+    clean_iso = generate_isoelastic_observed_demand(
+        instrument_id=contract.instrument_id,
+        seed=DEVELOPMENT_SEED + 101,
+        true_scale_a="100000000",
+        true_elasticity=true_eps,
+        prices=prices_wide,
+        noise_log_amplitude="0",
+        policy=policy,
+    )
+    if clean_iso.observed_manifest is None:
+        raise RuntimeError("Clean isoelastic synthetic generator missing observed_manifest")
+    clean_ols = estimate_log_log_elasticity(clean_iso.observed_manifest, policy=policy)
+    clean_err = ctx.divide(
+        ctx.abs(ctx.subtract(clean_ols.estimated_elasticity, true_eps)), ctx.abs(true_eps)
+    )
+    records.append(
+        DemandRecoveryRecord(
+            regime_id="isoelastic_clean_wide",
+            estimation_mode=DemandEstimationMode.OBSERVED_PRICE_QUANTITY.value,
+            data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT.value,
+            true_elasticity=true_eps,
+            estimated_elasticity=clean_ols.estimated_elasticity,
+            abs_relative_error=clean_err,
+            stress_level=0,
+        )
+    )
+
+    # Regime 0b: Clean yield-space exponential -> analytical chain rule recovery
+    y_grid = [
+        Decimal("0.045"),
+        Decimal("0.055"),
+        Decimal("0.062"),
+        Decimal("0.070"),
+        Decimal("0.080"),
+    ]
+    p_grid = [
+        price_bond_from_yield(contract, sched, ledger, y, policy=policy).dirty_price_per_100
+        for y in y_grid
+    ]
+    beta_y = Decimal("15")
+    yexp = generate_yield_exponential_demand(
+        contract=contract,
+        seed=DEVELOPMENT_SEED + 102,
+        q0="1000",
+        y0=spec.baseline_yield,
+        beta_yield_sensitivity=beta_y,
+        yield_grid=y_grid,
+        prices_per_100=p_grid,
+        price_basis=PriceBasis.DIRTY_PRICE,
+        policy=policy,
+    )
+    if yexp.observed_manifest is None:
+        raise RuntimeError("Yield exponential generator missing observed_manifest")
+    chain = transform_yield_elasticity_to_price(
+        contract,
+        sched,
+        ledger,
+        spec.baseline_yield,
+        d_ln_q_dy=beta_y,
+        data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT,
+        price_basis=PriceBasis.DIRTY_PRICE,
+        policy=policy,
+    )
+    yexp_ols = estimate_log_log_elasticity(yexp.observed_manifest, policy=policy)
+    yexp_err = ctx.divide(
+        ctx.abs(ctx.subtract(yexp_ols.estimated_elasticity, chain.price_elasticity)),
+        ctx.abs(chain.price_elasticity),
+    )
+    records.append(
+        DemandRecoveryRecord(
+            regime_id="yield_exponential_chain_rule",
+            estimation_mode=DemandEstimationMode.OBSERVED_PRICE_QUANTITY.value,
+            data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT.value,
+            true_elasticity=chain.price_elasticity,
+            estimated_elasticity=yexp_ols.estimated_elasticity,
+            abs_relative_error=yexp_err,
+            stress_level=0,
+        )
+    )
+
+    # Regime 1 (stress_level=1): Narrow-dispersion noisy isoelastic observed demand
+    prices_narrow = [
+        Decimal("99.50"),
+        Decimal("99.75"),
+        Decimal("100.00"),
+        Decimal("100.25"),
+        Decimal("100.50"),
+    ]
+    noisy_iso = generate_isoelastic_observed_demand(
+        instrument_id=contract.instrument_id,
+        seed=DEVELOPMENT_SEED + 103,
+        true_scale_a="100000000",
+        true_elasticity=true_eps,
+        prices=prices_narrow,
+        noise_log_amplitude="0.04",
+        policy=policy,
+    )
+    if noisy_iso.observed_manifest is None:
+        raise RuntimeError("Noisy isoelastic generator missing observed_manifest")
+    noisy_ols = estimate_log_log_elasticity(noisy_iso.observed_manifest, policy=policy)
+    noisy_err = ctx.divide(
+        ctx.abs(ctx.subtract(noisy_ols.estimated_elasticity, true_eps)), ctx.abs(true_eps)
+    )
+    records.append(
+        DemandRecoveryRecord(
+            regime_id="isoelastic_noisy_narrow",
+            estimation_mode=DemandEstimationMode.OBSERVED_PRICE_QUANTITY.value,
+            data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT.value,
+            true_elasticity=true_eps,
+            estimated_elasticity=noisy_ols.estimated_elasticity,
+            abs_relative_error=noisy_err,
+            stress_level=1,
+        )
+    )
+
+    # Regime 2 (stress_level=2): Concentrated whale-vs-retail vs heterogeneous order book
+    het_book = generate_heterogeneous_order_book(
+        contract=contract,
+        seed=DEVELOPMENT_SEED + 104,
+        num_competitive_orders=40,
+        base_yield=spec.baseline_yield,
+        spread_bps_max=150,
+        policy=policy,
+    )
+    if het_book.orderbook_manifest is None:
+        raise RuntimeError("Heterogeneous book generator missing orderbook_manifest")
+    het_curve = build_orderbook_demand_curve(
+        contract, sched, ledger, het_book.orderbook_manifest, policy=policy
+    )
+    stress_book = generate_concentrated_stress_order_book(
+        contract=contract,
+        seed=DEVELOPMENT_SEED + 105,
+        whale_yield=ctx.subtract(spec.baseline_yield, Decimal("0.0050")),
+        whale_lots=500,
+        num_retail_orders=8,
+        retail_yield_step_bps=35,
+        policy=policy,
+    )
+    if stress_book.orderbook_manifest is None:
+        raise RuntimeError("Concentrated stress book generator missing orderbook_manifest")
+    stress_curve = build_orderbook_demand_curve(
+        contract, sched, ledger, stress_book.orderbook_manifest, policy=policy
+    )
+    het_mid_arc = compute_stepwise_arc_elasticity(
+        het_curve, Decimal("98"), Decimal("104"), policy=policy
+    )
+    stress_mid_arc = compute_stepwise_arc_elasticity(
+        stress_curve, Decimal("98"), Decimal("104"), policy=policy
+    )
+    # Deviation caused by whale cliff concentration over smooth heterogeneous demand slope
+    conc_distortion = ctx.divide(
+        ctx.abs(ctx.subtract(stress_mid_arc.signed_elasticity, het_mid_arc.signed_elasticity)),
+        max(Decimal("0.01"), ctx.abs(het_mid_arc.signed_elasticity)),
+    )
+    records.append(
+        DemandRecoveryRecord(
+            regime_id="concentrated_whale_stress_book",
+            estimation_mode=DemandEstimationMode.ORDERBOOK_IMPLIED.value,
+            data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT.value,
+            true_elasticity=het_mid_arc.signed_elasticity,
+            estimated_elasticity=stress_mid_arc.signed_elasticity,
+            abs_relative_error=conc_distortion,
+            stress_level=2,
+        )
+    )
+
+    clean_max_err = max(r.abs_relative_error for r in records if r.stress_level == 0)
+    stress_max_err = max(r.abs_relative_error for r in records if r.stress_level >= 1)
+    monotonic_deg = clean_err < noisy_err and clean_max_err < stress_max_err
+    h4_falsified = clean_err > Decimal("0.05") or not monotonic_deg
+
+    return DemandRecoveryStudyResult(
+        records=tuple(records),
+        clean_isoelastic_max_rel_error=clean_max_err,
+        stress_regime_max_rel_error=stress_max_err,
+        monotonic_degradation_observed=monotonic_deg,
+        h4_verdict=HypothesisVerdict(
+            hypothesis_id="H4",
+            statement=(
+                "Demand parameter recovery achieves <= 5% error on clean wide isoelastic books "
+                "and degrades monotonically under narrow dispersion, noise, "
+                "and whale concentration."
+            ),
+            falsified=h4_falsified,
+            status="FALSIFIED" if h4_falsified else "SUPPORTED",
+            evidence_summary=(
+                f"clean_isoelastic_rel_err={clean_err:.6f}, noisy_narrow_rel_err={noisy_err:.4f}, "
+                f"concentrated_stress_rel_diff={conc_distortion:.4f}"
+            ),
+            caveat_or_null_finding=(
+                "Synthetic recovery validates estimator behavior on controlled distributions only; "
+                "empirical causal identification remains limited by endogeneity and "
+                "unobserved demand shifts."
+            ),
+        ),
+    )

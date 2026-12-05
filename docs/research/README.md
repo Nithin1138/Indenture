@@ -1,6 +1,6 @@
 # Research Methodology
 
-> **Status:** Research charter specified in [`docs/product/PRD.md`](../product/PRD.md) Section 9; experimental runners and datasets are planned.
+> **Status:** Reproducible research suite (`indenture.research`, `indenture research run`) implemented with frozen development/held-out seeds (`20261205` / `20261206`) and independent analytical ground truth; verified outputs published in [`reports/EXPERIMENT_RESULTS.md`](../../reports/EXPERIMENT_RESULTS.md). Performance scaling benchmarks remain planned.
 
 Indenture investigates how contractual bond conventions, numerical rounding policies, and demand-estimation methodologies interact in an applied, reproducible computational-finance framework.
 

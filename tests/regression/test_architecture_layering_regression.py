@@ -172,6 +172,7 @@ def test_core_packages_contain_no_float_literals(repo_root: Path) -> None:
         "demand",
         "receipts",
         "replay",
+        "research",
     ):
         pkg_dir = repo_root / "src" / "indenture" / subpkg
         for py_file in pkg_dir.rglob("*.py"):

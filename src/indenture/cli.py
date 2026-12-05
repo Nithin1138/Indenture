@@ -28,6 +28,11 @@ from indenture.marketdata import (
 from indenture.pricing import value_bond_from_snapshot
 from indenture.receipts import build_valuation_receipt
 from indenture.replay import verify_and_replay_receipt
+from indenture.research import (
+    render_markdown_report,
+    run_all_research_experiments,
+    suite_to_canonical_dict,
+)
 from indenture.risk import calculate_risk_metrics
 from indenture.schedule import compile_schedule
 from indenture.schema import MarketSnapshotInput, parse_market_snapshot
@@ -157,6 +162,20 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument(
         "--trusted-digest",
         help="Optional external SHA-256 calculation_hash digest anchor.",
+    )
+
+    research_parser = subparsers.add_parser(
+        "research",
+        help="Run reproducible C2D, ARSC, synthetic demand recovery, and ablation experiments.",
+    )
+    research_sub = research_parser.add_subparsers(dest="research_command")
+    research_run_parser = research_sub.add_parser(
+        "run",
+        help="Execute the full research suite and optionally write JSON/Markdown reports.",
+    )
+    research_run_parser.add_argument(
+        "--out-dir",
+        help="Optional directory path to write raw_results.json and EXPERIMENT_RESULTS.md.",
     )
     return parser
 
@@ -797,6 +816,54 @@ def _handle_verify_or_replay(args: argparse.Namespace, *, allow_out: bool) -> in
     return 0 if result.outcome == ReplayOutcome.VERIFIED else 1
 
 
+def _handle_research_run(args: argparse.Namespace) -> int:
+    try:
+        out_dir: Path | None = None
+        if args.out_dir is not None:
+            out_dir = Path(str(args.out_dir))
+            if out_dir.is_symlink() or (out_dir.exists() and not out_dir.is_dir()):
+                raise IndentureError(
+                    [
+                        ErrorDetail(
+                            code=ErrorCode.INPUT_FILE_ERROR,
+                            field_path="out_dir",
+                            message=f"Refusing non-directory or symlink --out-dir '{out_dir}'.",
+                            remediation="Provide a regular directory path for --out-dir.",
+                        )
+                    ]
+                )
+        suite = run_all_research_experiments()
+        canonical_payload = suite_to_canonical_dict(suite)
+        report_md = render_markdown_report(suite)
+        if out_dir is not None:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            _write_canonical_output(
+                str(out_dir / "raw_results.json"),
+                json.dumps(canonical_payload, indent=2, sort_keys=True),
+            )
+            _write_canonical_output(str(out_dir / "EXPERIMENT_RESULTS.md"), report_md)
+    except IndentureError as exc:
+        payload = {
+            "status": "ERROR",
+            "errors": [detail.to_dict() for detail in exc.details],
+        }
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 1
+
+    c2d_dict = canonical_payload["c2d_study"]
+    summary_out = {
+        "status": "COMPLETED",
+        "engine_version": suite.engine_version,
+        "generator_version": suite.generator_version,
+        "config_hash": suite.config_hash,
+        "dataset_hash": suite.dataset_hash,
+        "c2d_summary": c2d_dict["summary"],  # type: ignore[index]
+        "hypotheses": canonical_payload["hypotheses"],
+    }
+    print(json.dumps(summary_out, indent=2, sort_keys=True))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Execute the Indenture CLI and return an OS exit code."""
     parser = build_parser()
@@ -817,6 +884,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "verify":
         return _handle_verify_or_replay(args, allow_out=False)
+
+    if args.command == "research" and getattr(args, "research_command", None) == "run":
+        return _handle_research_run(args)
 
     parser.print_help()
     return 0

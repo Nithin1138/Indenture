@@ -1,5 +1,9 @@
 # Reports
 
-> **Status:** Scaffold placeholder; no benchmark or experiment reports exist yet.
+> **Status:** Research experiments and ablation report (`EXPERIMENT_RESULTS.md`) generated from `indenture research run`; throughput benchmark report remains planned.
 
-Verified benchmark summaries, reproducible figures, and experiment write-ups will be stored here once implemented and measured on a declared hardware/container environment. Ephemeral local outputs belong in `reports/generated/`, `coverage.xml`, `junit.xml`, `test-results/`, and `benchmark-results/`, all of which are Git-ignored.
+Verified summaries produced by the committed reproducible runners:
+
+- [`EXPERIMENT_RESULTS.md`](EXPERIMENT_RESULTS.md) — Verified C2D perturbation, ARSC vs. 600-digit oracle, synthetic demand estimator recovery, and `ABL-01`–`ABL-05` component ablation findings (`indenture research run --out-dir experiments/output`).
+
+Ephemeral local outputs belong in `experiments/output/`, `reports/generated/`, `coverage.xml`, `junit.xml`, `test-results/`, and `benchmark-results/`, all of which are Git-ignored.

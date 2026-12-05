@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.26,<2.0"]
+requires = ["hatchling>=1.33.0,<2.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -49,7 +49,7 @@ indenture = "indenture.cli:main"
 dev = [
   "httpx>=0.28,<1.0",
   "hypothesis>=6.115,<7.0",
-  "mypy>=1.13,<2.0",
+  "mypy>=2.4.1,<3.0",
   "pip-audit>=2.7,<3.0",
   "pytest>=8.3,<10.0",
   "pytest-cov>=6.0,<8.0",

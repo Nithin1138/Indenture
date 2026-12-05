@@ -2,7 +2,7 @@
 
 - **Problem:** Problem 1 — High-Precision Bond Pricing Engine
 - **Repository:** https://github.com/Nithin1138/Indenture (`main`)
-- **Frozen Code SHA:** `e93fabe87bb95863fba1437f57cb2f4831161377` *(metadata/benchmarks committed sequentially above)*
+- **Frozen Code SHA:** `8d6a6d12d1d156c8f579d0fdd3160fb789d6277f` *(metadata/benchmarks committed sequentially above)*
 - **Candidate / Institution / Roll Number:** `Isunuri Veera Nithin` / `VIT-AP University` / `23BCE20064`
 
 ## 1. Problem Definition
@@ -32,18 +32,18 @@ Four layered packages enforce acyclic dependencies via AST tests:
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-All twelve invariants (`INV-01`–`INV-12`) carry regression tests (**`186` backend tests**, **`88.98%` coverage**; `13`-check offline evaluation across `20` term sheets) plus `Fraction`/500-digit differential checks, published Excel `PRICE=94.63436162` & ISDA `30U/360` vectors, `14/14` defect killers, **`27` Vitest tests**, CI-enforced Playwright E2E (`4` specs covering `12` workflows), `0` npm/Python advisories, and adversarial symlink/`O_NOFOLLOW`, malformed UTF-8, extreme yield, and `+10^-60` tie tests.
+All twelve invariants (`INV-01`–`INV-12`) carry regression tests (**`186` backend tests**, **`88.98%` coverage**; `13`-check offline evaluation across `20` term sheets) plus `Fraction`/500-digit differential checks, published Excel `PRICE=94.63436162` & ISDA `30U/360` vectors, `14/14` defect killers, **`28` Vitest tests**, CI-enforced Playwright E2E (`4` specs covering `12` workflows), `0` npm/Python advisories, and adversarial symlink/`O_NOFOLLOW`, malformed UTF-8, extreme yield, and `+10^-60` tie tests.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-Measured cleanly on frozen commit `e93fabe` (`Darwin-27.2.0` `arm64`, 10 logical CPUs, Python `3.12.13`, `uv.lock`):
-- **Single-Bond Warm (`5Y USD 30/360`):** `0.449 ms` kernel-only (`2,225.1 val/s`), `1.215 ms` with receipt (`823.1 val/s`), `1.920 ms` with receipt + ARSC (`521.0 val/s`).
-- **Batch Scaling (`4` workers, `INV-11` verified):** Startup `136.77 ms`, break-even `N >= 250` (`394.54 ms` seq vs. `280.16 ms` pool, `1.41x`); `N=10,000` full receipts (`17,728.05 ms` / `564.1 val/s` seq vs. `6,832.83 ms` / `1,463.5 val/s` pool, `2.59x`). **Apples-to-apples lean `10x`:** `N=10,000` (`5,149.45 ms` / `1,942.0 val/s` seq vs. `1,932.15 ms` / `5,175.6 val/s` pool, `2.67x`) to `N=100,000` (`51,527.43 ms` / `1,940.7 val/s` seq vs. `20,957.73 ms` / `4,771.5 val/s` pool, `2.46x`).
+Measured cleanly on frozen commit `8d6a6d1` (`Darwin-27.2.0` `arm64`, 10 logical CPUs, Python `3.12.13`, `uv.lock`):
+- **Single-Bond Warm (`5Y USD 30/360`):** `0.460 ms` kernel-only (`2,174.9 val/s`), `1.244 ms` with receipt (`804.1 val/s`), `1.939 ms` with receipt + ARSC (`515.8 val/s`).
+- **Batch Scaling (`4` workers, `INV-11` verified):** Startup `135.37 ms`, break-even `N >= 250` (`397.15 ms` seq vs. `273.59 ms` pool, `1.45x`); `N=10,000` full receipts (`17,824.66 ms` / `561.0 val/s` seq vs. `6,808.22 ms` / `1,468.8 val/s` pool, `2.62x`). **Apples-to-apples lean `10x`:** `N=10,000` (`5,399.17 ms` / `1,852.1 val/s` seq vs. `2,030.86 ms` / `4,924.0 val/s` pool, `2.66x`) to `N=100,000` (`51,111.18 ms` / `1,956.5 val/s` seq vs. `18,023.05 ms` / `5,548.5 val/s` pool, `2.84x`).
 - **C2D Impact:** Convention swaps reached `76.00 bps` dirty shift, `0.060270` `NIAD` (Normalized Integrated Absolute Demand difference), and `0.8336` clearing delta; short-stub ablation (`ABL-02`) mispriced initial coupons by `1.8025` per `100`.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-Scope excludes FRNs, callables/putables, amortizers, ex-coupon trading, discount-curve valuation, live feeds, and cryptographic signatures. Top `cProfile` hotspots (`BENCHMARK_RESULTS.md`) are `canonical_json_encode` (`14.84%`), `decimals.py:<genexpr>` (`6.50%`), `Decimal.exp` (`6.34%`), and `isinstance` (`6.09%`). Monolithic full-receipt parity sweeps drove `1,487,680 KiB` peak RSS; `--lean --ndjson-out` omits `~51 KB` receipts to stream chunks in `O(chunk_size)` memory (`<= 100,000` items). Non-root `Dockerfile` passes `make docker-test` (`2669.41 ms`, `<=180s`).
+Scope excludes FRNs, callables/putables, amortizers, ex-coupon trading, discount-curve valuation, live feeds, and cryptographic signatures. Top `cProfile` hotspots (`BENCHMARK_RESULTS.md`) are `canonical_json_encode` (`15.08%`), `decimals.py:<genexpr>` (`6.85%`), `Decimal.exp` (`6.48%`), and `isinstance` (`6.24%`). Monolithic full-receipt parity sweeps drove `1,488,880 KiB` peak RSS; `--lean --ndjson-out` omits `~51 KB` receipts to stream chunks in `O(chunk_size)` memory (`<= 100,000` items). Non-root `Dockerfile` passes `make docker-test` (`2697.54 ms`, `<=180s`).
 
 ## 8. AI Assistance Audit Log (Mandatory)
 

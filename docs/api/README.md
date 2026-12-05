@@ -8,7 +8,7 @@ Prints the installed package version (`indenture 0.1.0`).
 
 ### `indenture status`
 
-Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`receipts-and-replay`).
+Emits deterministic JSON describing package identity, runtime Python version, and implementation status (`verification-hardened`).
 
 ### `indenture validate --termsheet <path>`
 

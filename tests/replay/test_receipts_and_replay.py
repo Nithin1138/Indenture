@@ -167,6 +167,7 @@ def test_canonical_output_decimal_str_supports_high_precision_and_matches_standa
 
 
 @pytest.mark.replay
+@pytest.mark.invariant
 def test_replay_is_deterministic(
     valid_bullet_termsheet_dict: dict[str, Any],
     valid_zero_coupon_termsheet_dict: dict[str, Any],
@@ -382,6 +383,7 @@ def test_receipt_builder_cross_artifact_identity_guards(
 
 
 @pytest.mark.replay
+@pytest.mark.invariant
 def test_fingerprint_prevents_incompatible_replay(
     valid_bullet_termsheet_dict: dict[str, Any],
 ) -> None:
@@ -416,6 +418,7 @@ def test_fingerprint_prevents_incompatible_replay(
 
 
 @pytest.mark.replay
+@pytest.mark.invariant
 def test_verification_failure_blocks_verified_status(
     valid_bullet_termsheet_dict: dict[str, Any],
 ) -> None:

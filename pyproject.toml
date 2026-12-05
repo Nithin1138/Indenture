@@ -97,6 +97,10 @@ markers = [
   "numerical: ARSC outward-interval enclosure and tick-boundary stability tests",
   "demand: Observed arc/OLS, order-book demand curve, auction clearing, and recovery tests",
   "replay: Canonical receipt hashing and version-aware deterministic replay tests",
+  "invariant: Named system invariant tests INV-01 through INV-12",
+  "differential: First-principles independent rational and closed-form reference comparisons",
+  "adversarial: Oversized, malformed, type-confused, and financial-extreme boundary tests",
+  "fault_injection: Controlled test-only defect injection and detection matrix tests",
   "external: Tests requiring optional external services (excluded from default runs)",
 ]
 

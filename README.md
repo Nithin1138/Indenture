@@ -8,7 +8,7 @@
 [![Security](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Nithin1138/Indenture/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Project Status:** **Canonical receipts, stage digests & deterministic replay complete** (governance, CI/CD, mathematical specification, strict boundary schemas, canonical contract compiler, frozen convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded interval arithmetic, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded Newton-bisection solver, duration/convexity/DV01 analytics, forward ARSC tick-stability certificates & fixed-vs-600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 evidence receipts with stage digests, version-aware deterministic replay, and CLI `validate`/`price`/`replay`/`verify`). Research runners (`research/`), C2D/ablation experiments, and benchmark orchestration remain **planned**.
+> **Project Status:** **Independent verification, differential reference & fault-injection suite complete** (canonical contract compiler, convention/calendar registries, six verified day-count implementations, schedule compiler, Decimal policy, outward-rounded intervals, market-data trust gate & immutable snapshots, cash-flow generator, periodic yield pricer, safeguarded solver, risk analytics, forward ARSC certificates & 600-digit oracle audits, separated observed/order-book demand & auction analytics, canonical SHA-256 receipts, version-aware deterministic replay, CLI `validate`/`price`/`replay`/`verify`, all 12 named system invariants `INV-01`–`INV-12`, first-principles differential checks, adversarial boundary checks, and controlled fault injection). Research runners (`research/`), C2D/ablation experiments, batch orchestration, and final submission packaging remain **planned**.
 
 ---
 
@@ -155,9 +155,13 @@ make test-integration  # CLI subprocess integration tests
 make test-property     # Hypothesis property-based tests
 make test-metamorphic  # Metamorphic round-trip & FD repricing tests
 make test-numerical    # ARSC interval enclosure & tick stability tests
-make test-demand       # Observed arc/OLS, order-book, auction & synthetic recovery tests
-make test-replay       # Canonical receipt hashing & deterministic replay tests
-make test-regression   # Governance and layering regression tests
+make test-demand         # Observed arc/OLS, order-book, auction & synthetic recovery tests
+make test-replay         # Canonical receipt hashing & deterministic replay tests
+make test-invariant      # All 12 named system invariants (INV-01 through INV-12)
+make test-differential   # First-principles exact rational & 500-digit reference checks
+make test-adversarial    # Oversized, malformed, type-confused & extreme boundary checks
+make test-fault-injection # Controlled defect injection & mutant detection matrix
+make test-regression     # Governance and layering regression tests
 make test              # Full deterministic suite + coverage XML/JUnit XML
 make audit             # Dependency vulnerability scan (pip-audit)
 make build             # Build wheel/sdist and run twine metadata checks
@@ -175,6 +179,7 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 - **Scope Freeze, Assumptions & Risk Register:** [`docs/product/SCOPE_AND_LIMITATIONS.md`](docs/product/SCOPE_AND_LIMITATIONS.md)
 - **System Architecture:** [`docs/architecture/README.md`](docs/architecture/README.md) & [`docs/architecture/decisions/`](docs/architecture/decisions/README.md)
 - **Financial Model & Math Spec:** [`MATHEMATICAL_SPECIFICATION.md`](docs/financial-model/MATHEMATICAL_SPECIFICATION.md), [`CONVENTION_MATRIX.md`](docs/financial-model/CONVENTION_MATRIX.md), [`TEST_VECTOR_PLAN.md`](docs/financial-model/TEST_VECTOR_PLAN.md)
+- **Verification & Fault-Injection Report:** [`VERIFICATION_AND_FAULT_INJECTION.md`](docs/verification/VERIFICATION_AND_FAULT_INJECTION.md)
 - **Research Charter & Methodology:** [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) & [`docs/research/README.md`](docs/research/README.md)
 - **Authoritative Technical Sources:** [`docs/research/SOURCES.md`](docs/research/SOURCES.md)
 - **API & CLI Contract:** [`docs/api/README.md`](docs/api/README.md)
@@ -189,7 +194,7 @@ Core tests run offline and exclude optional external-service tests (`-m "not ext
 
 - **Current implementation scope:** Current modules provide strict input schemas, typed domain errors, canonical contract compilation, CLI validation/pricing/replay (`indenture status`, `indenture validate`, `indenture price`, `indenture replay`, `indenture verify`), versioned convention/calendar registries, six day-count implementations, schedule compilation, Decimal numerical policy, outward-rounded intervals, market-data trust gates and immutable snapshots, contractual cash-flow generation, baseline periodic-compounding yield pricing, safeguarded price-to-yield solving, risk sensitivities, forward ARSC stability certificates and high-precision reference comparisons, separated observed/order-book demand analytics, and canonical SHA-256 evidence receipts with deterministic replay. Batch CLI, C2D/benchmark orchestration runners, and final submission packaging are **not yet implemented**.
 - **Instrument scope (when implemented):** Release 1 targets fixed-rate bullet bonds and zero-coupon bonds under explicit conventions. Floating-rate notes, callable/putable bonds, inflation-linked bonds, and live market-data feeds are explicitly out of scope.
-- **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. Any future SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
+- **Analytical boundaries:** Synthetic order-book demand models are approximations and must never be conflated with empirical market demand. The SHA-256 receipt digest checks payload integrity relative to a trusted reference digest and does not constitute cryptographic non-repudiation.
 
 ---
 

@@ -19,7 +19,7 @@ def test_package_metadata_is_defined() -> None:
     """Package exposes valid version and current implementation status."""
     assert indenture.__version__ == "0.1.0"
     assert indenture.__version__ == DEFAULT_ENGINE_VERSION
-    assert indenture.PROJECT_STATUS == "receipts-and-replay"
+    assert indenture.PROJECT_STATUS == "verification-hardened"
 
 
 @pytest.mark.unit
@@ -33,7 +33,7 @@ def test_cli_status_returns_zero_and_valid_json(capsys: pytest.CaptureFixture[st
     assert payload["product"] == "Indenture"
     assert payload["package"] == "indenture"
     assert payload["version"] == indenture.__version__
-    assert payload["status"] == "receipts-and-replay"
+    assert payload["status"] == "verification-hardened"
     assert payload == format_status_payload()
 
 

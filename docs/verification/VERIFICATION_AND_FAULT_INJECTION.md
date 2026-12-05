@@ -1,0 +1,75 @@
+# Verification, Differential Reference, Adversarial, and Fault-Injection Report
+
+**Product:** Indenture  
+**Scope:** System Invariants (`INV-01`–`INV-12`), Independent Differential Oracles, Adversarial Input Hygiene, and Controlled Defect Injection  
+**Status:** Active and offline-verified across 157 deterministic tests (`make test`, `2026-12-05`)
+
+---
+
+## 1. Named System Invariants Traceability (`INV-01`–`INV-12`)
+
+Every named invariant defined in `docs/product/PRD.md` Section 14.2 maps directly to an executable test marked `@pytest.mark.invariant` and selected by `make test-invariant`:
+
+| ID | Invariant Statement | Test Function | Location |
+|---|---|---|---|
+| `INV-01` | Fixed versioned inputs and config yield identical canonical output (isolated from non-deterministic metadata) | `test_replay_is_deterministic` | `tests/replay/test_receipts_and_replay.py` |
+| `INV-02` | Every supported contractual coupon period is represented exactly once | `test_schedule_has_no_missing_or_duplicate_periods` | `tests/invariant/test_system_invariants.py` |
+| `INV-03` | Bullet principal is redeemed exactly once at maturity | `test_bullet_principal_redeemed_once` | `tests/invariant/test_system_invariants.py` |
+| `INV-04` | Dirty price equals clean price plus accrued interest under declared conventions and context | `test_clean_dirty_reconciliation` | `tests/invariant/test_system_invariants.py` |
+| `INV-05` | For positive fixed cash flows, price strictly decreases as yield increases | `test_price_monotonic_in_yield` | `tests/invariant/test_system_invariants.py` |
+| `INV-06` | Payment adjustment preserves unadjusted accrual boundaries across business-day rules | `test_schedule_date_adjustments` | `tests/invariant/test_system_invariants.py` |
+| `INV-07` | Invalid or stale required market data cannot silently pass | `test_market_trust_gate_rejects_invalid_required_data` | `tests/unit/test_market_trust_gate.py` |
+| `INV-08` | Precision and quote rounding follow the explicit declared policy only | `test_rounding_policy_is_explicit` | `tests/invariant/test_system_invariants.py` |
+| `INV-09` | One valuation binds strictly to one immutable market snapshot | `test_valuation_binds_single_snapshot` | `tests/unit/test_market_trust_gate.py` |
+| `INV-10` | Receipt/replay identity includes schema, engine, and all algorithm versions | `test_fingerprint_prevents_incompatible_replay` | `tests/replay/test_receipts_and_replay.py` |
+| `INV-11` | Process-pool parallel execution matches sequential order and canonical outputs identically | `test_parallel_equals_sequential` | `tests/invariant/test_system_invariants.py` |
+| `INV-12` | Verification mismatches and `ROUNDING_UNRESOLVED` ARSC outcomes block `VERIFIED` status | `test_verification_failure_blocks_verified_status` | `tests/replay/test_receipts_and_replay.py` |
+
+---
+
+## 2. Independent Differential Verification (`make test-differential`)
+
+[`tests/differential/test_independent_reference.py`](../../tests/differential/test_independent_reference.py) implements two independent first-principles calculators without importing `conventions`, `schedule`, `cashflows`, or `pricing.kernel`:
+
+1. **Exact Rational Closed-Form Geometric Annuity & Zero-Coupon Reference (`fractions.Fraction`):**
+   - Evaluates exact closed-form geometric series $100 \left(\frac{c}{m}\frac{1-(1+y/m)^{-N}}{y/m} + (1+y/m)^{-N}\right)$ across `freq` in `{1, 2, 4, 12}` and yields `{-0.02, 0, 0.05, 0.0725, 0.14}`, verifying differential agreement within `1e-42` and strict inclusion inside `ArscCertificate` intervals.
+   - Evaluates exact rational zero-coupon discounting `(1 + y/m)^{-m*tau}`.
+2. **Independent 500-Digit Mid-Period `ACT/365F` & Central-Difference Sensitivity Reference:**
+   - Computes period accruals via exact `Fraction(days, 365)` and adjusted payment-date discounting under an isolated `Context(prec=500)` Decimal context, verifying valuation agreement within `1e-44`, solver inversion of the quantized 500-digit oracle clean price (under explicit `1e-32` tolerances) within `1e-28`, modified-duration agreement within `1e-10`, and zero ARSC under-enclosures.
+
+---
+
+## 3. Adversarial Input & Extreme Boundary Suite (`make test-adversarial`)
+
+[`tests/adversarial/test_malformed_and_extreme_inputs.py`](../../tests/adversarial/test_malformed_and_extreme_inputs.py) tests boundary resistance against:
+- Oversized JSON files (`> 5 MiB` cap), 2000-level nested JSON (`RecursionError`), duplicate JSON keys, bare non-finite constants (`NaN`, `Infinity`, `-Infinity`), invalid UTF-8 bytes, non-object JSON roots, directories, live symlinks and dangling symlinks on `--out`, malformed `--policy` files, and empty `--trusted-digest ""`.
+- Underscore/scientific strings, Arabic-Indic and fullwidth Unicode digits, 5000-digit integer strings, strict boolean rejection inside numeric/integer fields, missing required conventions, exact `UNKNOWN_FIELD_FORBIDDEN` enforcement, and mixed valid/invalid batch error isolation.
+- Extreme financial regimes: 50-year monthly bond (`600` periods) with `10^15` face value under `+25.0` yield, `-1.9999999` near-singularity ARSC overflow recovery, `1e-12` tick rounding of tiny decimals (`1e-500`), and `> 4300`-digit `round_to_tick` integer-bound protection.
+
+---
+
+## 4. Controlled Fault-Injection Matrix & Survivor Analysis (`make test-fault-injection`)
+
+[`tests/fault_injection/test_fault_injection_matrix.py`](../../tests/fault_injection/test_fault_injection_matrix.py) injects 14 controlled defects solely inside test-only wrapper/mutant probes (keeping production `src/indenture/` untouched):
+
+| Defect ID | Subsystem | Injected Defect | Detected? |
+|---|---|---|---|
+| `D-01` | Day Count | `30_360_US_NASD` omits February end-of-month adjustment | Yes (`30/360` vs `33/360`) |
+| `D-02` | Day Count | `ACT_ACT_ISDA` replaced silently with `ACT_365F` across leap year `2024` | Yes (`182/366` vs `182/365`) |
+| `D-03` | Day Count | `ACT_365F` off-by-one inclusive endpoint bug (`+ 1` day) | Yes (`30/365` vs `31/365`) |
+| `D-04` | Pricing | `ACT_ACT_ICMA` discounts to adjusted `payment_date` instead of unadjusted `accrual_end` | Yes (Jan 26 holiday trace check) |
+| `D-05` | Schedule | Schedule leaks adjusted `payment_date` (`2029-01-29`) into next period `accrual_start` | Yes (contiguity invariant check) |
+| `D-06` | Cash Flows | Bullet bond redeems principal twice instead of once at maturity | Yes (`INV-03` principal check) |
+| `D-07` | Pricing | Clean price adds accrued interest instead of subtracting under explicit context | Yes (`INV-04` identity check) |
+| `D-08` | Risk | Analytical/FD DV01 sign inverted for long bullet bond | Yes (`dv01_per_100 > 0` sign check) |
+| `D-09` | Market Data | Trust gate accepts stale quote beyond `reject_max_age_seconds` | Yes (`INV-07` staleness guard) |
+| `D-10` | Numerics | `round_to_tick` suffers intermediate `Context(prec=8)` rounding across tick midpoint | Yes (midpoint rational boundary) |
+| `D-11` | ARSC | Fixed `prec=50` drops `+10^-60` tie-break (`100.0001` vs exact `100.0000` resolved at `prec=80`) | Yes (escalating ladder check) |
+| `D-12` | Receipts | `calculation_hash` leaks `non_deterministic_metadata` | Yes (`INV-01` metadata isolation) |
+| `D-13` | Replay | Mutant verifier ignores `BLOCKED_ROUNDING_UNRESOLVED` (`INV-12` bypass on identical hashes) | Yes (`INV-12` replay block) |
+| `D-14` | Replay | Mutant verifier trusts untrusted receipt `algorithm_versions` header (`INV-10` bypass) | Yes (`UNSUPPORTED_VERSION` gate) |
+
+- **Observed Detection Rate:** `14 / 14` (`100%` killed on the catalog, `0` survivors).
+- **Documented Naive-Check Survivor & Scope Boundaries:** `test_documented_mutant_survivors_under_naive_checks` explicitly demonstrates two methodological limits:
+  1. Checking `ACT_ACT_ISDA` exclusively inside a non-leap year lets mutant `D-02` (`ACT_365F` substitution) survive because both yield `181/365` — leap-year and cross-year vectors are mandatory.
+  2. Par-at-coupon (`clean == 100`) is bounded to regular periods matching compounding frequency; asserting it globally inside a short-stub period fails even on clean unmutated code.

@@ -19,4 +19,4 @@ from indenture.domain.canonical import DEFAULT_ENGINE_VERSION
 __all__ = ["PROJECT_STATUS", "__version__"]
 
 __version__ = DEFAULT_ENGINE_VERSION
-PROJECT_STATUS = "receipts-and-replay"
+PROJECT_STATUS = "verification-hardened"

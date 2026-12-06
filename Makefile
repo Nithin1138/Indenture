@@ -1,6 +1,8 @@
-.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test-metamorphic test-numerical test-demand test-replay test-invariant test-differential test-adversarial test-fault-injection test-research test-concurrency test-benchmark test-api test test-fast bench bench-100k audit build check run test-e2e verify-release docker-build docker-test clean
+.PHONY: sync lint format format-check typecheck test-unit test-integration test-property test-regression test-golden test-conformance test-metamorphic test-numerical test-demand test-replay test-invariant test-differential test-adversarial test-fault-injection test-research test-concurrency test-benchmark test-api test test-fast bench bench-100k audit build check run web test-e2e verify-release docker-build docker-test clean
 
 UV ?= uv
+API_PORT ?= 8000
+WEB_PORT ?= 3000
 
 sync:
 	$(UV) sync --locked --all-groups --no-editable --reinstall-package indenture
@@ -95,6 +97,11 @@ check: lint format-check typecheck test build
 
 run:
 	$(UV) run --locked --no-editable indenture evaluate
+
+web:
+	pnpm --dir web install --frozen-lockfile
+	INDENTURE_API_ORIGIN=http://127.0.0.1:$(API_PORT) pnpm --dir web build
+	@bash -c 'set -euo pipefail; $(UV) run --locked --no-editable uvicorn indenture.api.app:app --host 127.0.0.1 --port $(API_PORT) & API_PID=$$!; trap "kill $$API_PID 2>/dev/null || true; wait $$API_PID 2>/dev/null || true" EXIT INT TERM; $(UV) run --locked --no-editable python -c "import http.client,os,sys,time;exec(\"pid,port,dl=int(sys.argv[1]),int(sys.argv[2]),time.time()+20\\nwhile time.time()<dl:\\n try:os.kill(pid,0)\\n except OSError:sys.exit(1)\\n try:\\n  c=http.client.HTTPConnection(\x27127.0.0.1\x27,port,timeout=1);c.request(\x27GET\x27,\x27/api/v1/health\x27);r=c.getresponse();r.read();c.close()\\n  if r.status==200:sys.exit(0)\\n except Exception:time.sleep(0.2)\\nsys.exit(1)\")" "$$API_PID" "$(API_PORT)"; echo "Indenture Web Workbench ready at http://127.0.0.1:$(WEB_PORT) (OpenAPI: http://127.0.0.1:$(API_PORT)/docs)"; INDENTURE_CORS_ORIGINS="http://127.0.0.1:$(WEB_PORT),http://localhost:$(WEB_PORT)" INDENTURE_API_ORIGIN=http://127.0.0.1:$(API_PORT) pnpm --dir web exec next start --hostname 127.0.0.1 --port $(WEB_PORT)'
 
 test-e2e:
 	INDENTURE_API_ORIGIN=http://127.0.0.1:18000 pnpm --dir web build

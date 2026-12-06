@@ -165,7 +165,14 @@ uv run --locked --no-editable indenture --version
 
 *(Note: The Next.js workbench runs locally alongside the Python FastAPI adapter and is not publicly deployed or hosted inside `Dockerfile`.)*
 
-Start the read/compute Python HTTP adapter and Next.js web application in two terminals:
+Start the read/compute Python HTTP adapter and Next.js web application with one command (press `Ctrl+C` to stop both cleanly; override `API_PORT` / `WEB_PORT` if `8000` / `3000` are in use):
+
+```bash
+make web
+# Or with custom ports: make web API_PORT=18080 WEB_PORT=13080
+```
+
+Or run them separately in two terminals:
 
 ```bash
 # Terminal 1 — FastAPI backend (port 8000)

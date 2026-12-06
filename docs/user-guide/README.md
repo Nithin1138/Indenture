@@ -17,6 +17,10 @@ make run
 ## Running the Web Workbench Locally
 
 ```bash
+# Single command — starts FastAPI (:8000) + Next.js (:3000) with clean Ctrl+C shutdown:
+make web
+
+# Or in two separate terminals:
 # Terminal 1 — FastAPI HTTP adapter (http://127.0.0.1:8000)
 uv run --locked --no-editable uvicorn indenture.api.app:app --host 127.0.0.1 --port 8000
 

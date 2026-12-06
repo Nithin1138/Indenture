@@ -13,7 +13,7 @@ To avoid verifying Indenture solely against self-authored functions, [`tests/dif
 2. **Independent 120-Digit First-Principles Analytical & `Fraction` Oracle:** Separately derived exact rational day counts and 120-digit direct-$\tau_i$ compounding series (`1e-40` prices & accrued interest, `1e-24` duration, `1e-22` convexity & central DV01, `1e-12` YTM solver round-trip).
 3. **External Published Vectors (`tests/golden/test_day_count_vectors.py`, `tests/golden/test_bond_pricing_vectors.py`):** ISDA 2006 §4.16(f)/(g) day-count edge cases, ICMA Rule 251 examples, and Microsoft Excel `PRICE(2008-02-15, 2017-11-15, 5.75%, 6.5%, 100, 2, 0) = 94.63436162`.
 
-### Explicit Four-Tier Precision Separation (`50` vs. `50..256` vs. `120` vs. `500` vs. `600` Digits)
+### Explicit Five-Tier Precision Separation (`50` vs. `50..256` vs. `120` vs. `500` vs. `600` Digits)
 
 | Tier | Component / File | Precision Mode | Purpose & Tolerance Boundary |
 |---|---|---|---|

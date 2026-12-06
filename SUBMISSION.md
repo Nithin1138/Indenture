@@ -4,7 +4,7 @@
 - **Candidate Name:** Isunuri Veera Nithin
 - **Institution & Roll Identifier:** VIT-AP University | 23BCE20064
 - **GitHub Repository Link:** https://github.com/Nithin1138/Indenture
-- **Target Commit Hash:** `ce36aa62c8f9a5b4689c19ca4d26f6bdc5da8ceb` *(frozen code SHA; final docs commit on `main` has zero code diff)*
+- **Target Commit Hash:** `d4f8933a4ee790ff893ff56cc2b2e59548750f69` *(frozen code SHA, directly verified green on CI `#47613686390` & Security `#47613686370`; docs-only HEAD commit has zero code diff)*
 
 ## 1. Problem Definition
 
@@ -31,11 +31,11 @@ Four AST-verified acyclic layers (`QuantLib` AST-banned from `src/`) implement e
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-Twelve invariants (`INV-01`–`INV-12`) enforce determinism, complete schedules (`<= 2,400` periods / `73,050` days), single redemption, clean+accrued=dirty identity, monotonicity, sequential/pool parity, cross-chunk uniqueness, and blocked replay. Independent precision tiers separate cleanly: **`QuantLib 1.44` + `120`-digit `Fraction`/Decimal oracle** (`180` DC vectors; `520` bonds `<= 1e-40` price/AI), **`500`-digit differential targets** (`<= 1e-28` YTM), and **`600`-digit ARSC ground truth** (`23` cases, `0` under-enclosures), plus Excel/ISDA vectors, **`15/15` scoped live mutants killed (not exhaustive)**, DoS depth `>64`, symlink/`O_NOFOLLOW`, UTF-8 checks, and `make verify-release` (`210` pytest / `86.50%` branch cov, `30` Vitest, `4/4` Playwright E2E, `0` CVEs).
+Twelve invariants (`INV-01`–`INV-12`) enforce determinism, complete schedules (`<= 2,400` periods / `73,050` days), single redemption, clean+accrued=dirty identity, monotonicity, sequential/pool parity, cross-chunk uniqueness, and blocked replay. Five-tier numerical verification separates **`QuantLib 1.44` + `120`-digit `Fraction`/Decimal oracle** (`180` DC vectors; `520` bonds `<= 1e-40` price/AI), **`500`-digit differential targets** (`<= 1e-28` YTM), and **`600`-digit ARSC ground truth** (`23` cases, `0` under-enclosures) from `50`/`50..256`-digit production, plus Excel/ISDA vectors, **`15/15` scoped live mutants killed (not exhaustive)**, DoS depth `>64`, symlink/`O_NOFOLLOW`, UTF-8 checks, and `make verify-release` (`210` pytest / `86.50%` branch cov, `30` Vitest, `4/4` Playwright E2E, `0` CVEs).
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-Measured on `ce36aa6`/`d00aae6` (`Darwin-arm64`, 10 CPUs, Python `3.12.13`; `make run`: `2.33s`; clean `--no-dev` Docker `uid=999` Python `3.12.16`: `3.15s <= 180s`):
+Measured on `d4f8933`/`ce36aa6` (`Darwin-arm64`, 10 CPUs, Python `3.12.13`; `make run`: `2.33s`; clean `--no-dev` Docker `uid=999` Python `3.12.16`: `3.15s <= 180s`):
 - **Single-Bond (`5Y USD 30/360`):** P50 `1.593 ms` (`627.6 val/s`) with receipt; `0.781 ms` kernel-only (`1,280.0 val/s`); `2.304 ms` receipt+ARSC.
 - **Batch & Streaming (`INV-11` PASS):** Break-even `N >= 250` (`159.83 ms` startup); `10k` full `1,504.4 val/s` (`2.47x`); `100k` lean `5,325.6 val/s` (`18.78s` vs. `51.40s`, `2.74x`). `/usr/bin/time -l` NDJSON RSS holds flat across `50x` scale: **`56.61 MiB` (`2k`) -> `57.11 MiB` (`10k`) -> `57.94 MiB` (`30k`) -> `59.16 MiB` (`100k`, `248.62 MiB` input)** vs. **`199.42 MiB` (`10k` JSON)**.
 - **Multi-Worker API (`Uvicorn` TCP, `0%` errs, `128/128` byte-equal):** `w=1` `467.5`, `w=4` `1,528.1` (`38.82 ms` P99), `w=8` `2,051.0 req/s`; `1,600` sustained `1,428.0 req/s` (`+32 KiB` RSS); stale `422` `5,507 req/s`, invalid `422` `12,122 req/s`.

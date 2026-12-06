@@ -164,7 +164,9 @@ describe("Phase 8 cross-page accessibility & UI refinements", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Workspace navigation menu" })).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(trigger).toHaveFocus();
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
   });
 
   it("provides a focusable scrollable region and mobile hint on DataTable", () => {

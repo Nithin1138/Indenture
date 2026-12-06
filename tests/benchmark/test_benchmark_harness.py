@@ -179,3 +179,9 @@ def test_multi_worker_matrix_efficiency_and_ps_parser() -> None:
     assert _parse_ps_cputime_ms("1:02:03.50") == 3723500
     eff = compute_scaling_efficiency(Decimal("1200"), 4, Decimal("400"))
     assert eff == Decimal("0.75")
+
+    from indenture.cli import build_parser
+
+    parser = build_parser()
+    parsed = parser.parse_args(["benchmark", "--profile", "quick", "--include-api-matrix"])
+    assert parsed.include_api_matrix is True

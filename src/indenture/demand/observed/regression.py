@@ -285,6 +285,12 @@ def estimate_log_log_elasticity(
         xs = [ctx.ln(p) for p, _, _ in eligible_pairs]
         zs = [ctx.ln(q) for _, q, _ in eligible_pairs]
         obs_ids = [obs_id for _, _, obs_id in eligible_pairs]
+        log_price_span = ctx.subtract(max(xs), min(xs))
+        if log_price_span < Decimal("0.05"):
+            warnings.append(
+                f"NARROW_PRICE_DISPERSION_WARNING: Log-price span {log_price_span:.4f} (< 0.05) "
+                "yields small S_xx variance and high slope instability / sign-inversion risk."
+            )
         n_dec = Decimal(n)
         x_sum = Decimal("0")
         z_sum = Decimal("0")
@@ -446,6 +452,17 @@ def estimate_log_log_elasticity(
                     f"SPARSE_BOOTSTRAP_SUPPORT: Only {boot_valid}/{bootstrap_resamples} valid "
                     "non-collinear bootstrap resamples survived."
                 )
+            sign_t_crosses = ci_t_lo <= Decimal("0") <= ci_t_hi
+            sign_hc3_crosses = (
+                ci_hc3_lo is not None
+                and ci_hc3_hi is not None
+                and ci_hc3_lo <= Decimal("0") <= ci_hc3_hi
+            )
+            if sign_t_crosses or sign_hc3_crosses:
+                warnings.append(
+                    "UNIDENTIFIED_ELASTICITY_SIGN_WARNING: 95% Student-t / HC3 interval spans "
+                    "zero; slope sign is not statistically distinguishable from zero under noise."
+                )
     except (Overflow, DivisionByZero, InvalidOperation) as exc:
         raise IndentureError(
             [
@@ -501,4 +518,5 @@ def estimate_log_log_elasticity(
         max_leverage=max_lev,
         max_cooks_distance=max_cooks,
         influential_observation_ids=tuple(influential_ids),
+        log_price_span=log_price_span,
     )

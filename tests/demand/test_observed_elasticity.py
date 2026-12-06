@@ -470,3 +470,21 @@ def test_log_log_ols_student_t_hc3_bootstrap_and_influence_diagnostics() -> None
     assert any("INFLUENTIAL_OBSERVATION_DETECTED" in w for w in ols_out.warnings)
     assert ols_out.elasticity_se_hc3 is not None
     assert ols_out.elasticity_se_hc3 != ols_out.elasticity_standard_error
+    assert ols_clean_large.log_price_span > Decimal("0.14")
+    assert not any("NARROW_PRICE_DISPERSION_WARNING" in w for w in ols_clean_large.warnings)
+    assert not any("UNIDENTIFIED_ELASTICITY_SIGN_WARNING" in w for w in ols_clean_large.warnings)
+
+    # 3. Narrow noisy support (99.5..100.5, noise=0.04) triggers dispersion & sign warnings
+    narrow_noisy = generate_isoelastic_observed_demand(
+        instrument_id="PB-NARROW-STRESS",
+        seed=20261205 + 103,
+        true_scale_a="100000000",
+        true_elasticity="-2.50",
+        prices=["99.50", "99.75", "100.00", "100.25", "100.50"],
+        noise_log_amplitude="0.04",
+    )
+    assert narrow_noisy.observed_manifest is not None
+    ols_narrow = estimate_log_log_elasticity(narrow_noisy.observed_manifest)
+    assert ols_narrow.log_price_span < Decimal("0.05")
+    assert any("NARROW_PRICE_DISPERSION_WARNING" in w for w in ols_narrow.warnings)
+    assert any("UNIDENTIFIED_ELASTICITY_SIGN_WARNING" in w for w in ols_narrow.warnings)

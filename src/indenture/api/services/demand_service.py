@@ -211,6 +211,7 @@ def execute_observed_demand(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
         "max_leverage": _d(ols.max_leverage),
         "max_cooks_distance": _d(ols.max_cooks_distance),
         "influential_observation_ids": list(ols.influential_observation_ids),
+        "log_price_span": _d(ols.log_price_span),
         "degrees_of_freedom": ols.degrees_of_freedom,
         "uncertainty_method": ols.uncertainty_method,
         "residuals": [_d(r) for r in ols.residuals],

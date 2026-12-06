@@ -763,6 +763,7 @@ class LogLogRegressionResult:
     max_leverage: Decimal = Decimal("0")
     max_cooks_distance: Decimal = Decimal("0")
     influential_observation_ids: tuple[str, ...] = ()
+    log_price_span: Decimal = Decimal("0")
 
 
 @dataclass(frozen=True, slots=True)

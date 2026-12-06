@@ -62,6 +62,7 @@ describe("Phase 5 Demand Intelligence", () => {
               ci_95_lower_bootstrap: "-2.5015",
               ci_95_upper_bootstrap: "-2.4981",
               max_cooks_distance: "0.4120",
+              log_price_span: "0.1178",
               degrees_of_freedom: 3,
               warnings: [],
               caveats: ["Observational regression cannot establish causality."],
@@ -87,6 +88,7 @@ describe("Phase 5 Demand Intelligence", () => {
     expect(screen.getByText(/95% Student-t CI/i)).toBeInTheDocument();
     expect(screen.getByText(/95% HC3-t CI/i)).toBeInTheDocument();
     expect(screen.getByText(/Max Cook's D/i)).toBeInTheDocument();
+    expect(screen.getByText(/ln\(Pmax\/Pmin\):/i)).toBeInTheDocument();
     expect(screen.getByText(/Synthetic Data Notice/i)).toBeInTheDocument();
     expect(screen.getByRole("graphics-document")).toBeInTheDocument();
 

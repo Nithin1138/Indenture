@@ -10,8 +10,9 @@ import stat
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
 
@@ -34,6 +35,7 @@ from indenture.benchmark import (
     benchmark_to_canonical_dict,
     render_benchmark_markdown,
     run_benchmark_suite,
+    run_multi_worker_api_benchmark,
 )
 from indenture.cashflows import generate_cash_flows
 from indenture.compiler import compile_term_sheet
@@ -279,6 +281,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-api",
         action="store_true",
         help="Include concurrent FastAPI/Uvicorn HTTP load benchmarks (standard default).",
+    )
+    bench_parser.add_argument(
+        "--include-api-matrix",
+        action="store_true",
+        help=(
+            "Include multi-worker Uvicorn worker/concurrency scaling matrix "
+            "& 1,600-req sustained wave."
+        ),
     )
     bench_parser.add_argument(
         "--out-dir",
@@ -1295,6 +1305,16 @@ def _handle_batch(args: argparse.Namespace) -> int:
     return 0 if result.failed_count == 0 else 2
 
 
+def _canonicalize_decimal_tree(value: object) -> object:
+    if isinstance(value, Decimal):
+        return canonical_output_decimal_str(value)
+    if isinstance(value, Mapping):
+        return {str(k): _canonicalize_decimal_tree(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_canonicalize_decimal_tree(v) for v in value]
+    return value
+
+
 def _handle_benchmark(args: argparse.Namespace) -> int:
     try:
         out_dir = _validate_out_dir_arg(args.out_dir)
@@ -1319,6 +1339,10 @@ def _handle_benchmark(args: argparse.Namespace) -> int:
         )
         canonical_payload = benchmark_to_canonical_dict(suite)
         report_md = render_benchmark_markdown(suite)
+        api_matrix_payload: object | None = None
+        if bool(args.include_api_matrix):
+            api_matrix_summary = run_multi_worker_api_benchmark()
+            api_matrix_payload = _canonicalize_decimal_tree(asdict(api_matrix_summary))
         if out_dir is not None:
             out_dir.mkdir(parents=True, exist_ok=True)
             _write_canonical_output(
@@ -1326,6 +1350,11 @@ def _handle_benchmark(args: argparse.Namespace) -> int:
                 json.dumps(canonical_payload, indent=2, sort_keys=True),
             )
             _write_canonical_output(str(out_dir / "BENCHMARK_RESULTS.md"), report_md)
+            if api_matrix_payload is not None:
+                _write_canonical_output(
+                    str(out_dir / "raw_api_matrix_results.json"),
+                    json.dumps(api_matrix_payload, indent=2, sort_keys=True),
+                )
     except IndentureError as exc:
         err_payload = {
             "status": "ERROR",
@@ -1343,7 +1372,7 @@ def _handle_benchmark(args: argparse.Namespace) -> int:
             print(json.dumps(err_payload, indent=2, sort_keys=True))
         return 1
 
-    summary_out = {
+    summary_out: dict[str, object] = {
         "status": "COMPLETED",
         "profile": suite.profile,
         "environment": canonical_payload["environment"],
@@ -1352,6 +1381,8 @@ def _handle_benchmark(args: argparse.Namespace) -> int:
         "scaling_curve": canonical_payload["scaling_curve"],
         "cprofile_hotspots": canonical_payload["cprofile_hotspots"],
     }
+    if api_matrix_payload is not None:
+        summary_out["api_matrix"] = api_matrix_payload
     print(json.dumps(summary_out, indent=2, sort_keys=True))
     return 0
 
@@ -1448,6 +1479,7 @@ def _handle_demand_observed(args: argparse.Namespace) -> int:
                 ),
                 "max_cooks_distance": canonical_output_decimal_str(ols_res.max_cooks_distance),
                 "influential_observation_ids": list(ols_res.influential_observation_ids),
+                "log_price_span": canonical_output_decimal_str(ols_res.log_price_span),
                 "warnings": list(ols_res.warnings),
                 "caveats": list(ols_res.caveats),
             }

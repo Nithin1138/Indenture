@@ -96,6 +96,21 @@ check: lint format-check typecheck test build
 run:
 	$(UV) run --locked --no-editable indenture evaluate
 
+test-e2e:
+	INDENTURE_API_ORIGIN=http://127.0.0.1:18000 pnpm --dir web build
+	CI=1 pnpm --dir web test:e2e
+
+verify-release: sync check audit
+	$(UV) run --locked --no-editable ruff check --select S src
+	pnpm --dir web install --frozen-lockfile
+	pnpm --dir web typecheck
+	pnpm --dir web lint
+	pnpm --dir web test
+	pnpm --dir web audit
+	$(MAKE) test-e2e
+	$(MAKE) run
+	$(MAKE) docker-test
+
 docker-build:
 	docker build -t indenture:local .
 

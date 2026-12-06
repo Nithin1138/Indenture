@@ -411,6 +411,12 @@ export function ObservedDemandPanel() {
                     {formatDecimalForDisplay(result.max_cooks_distance, { maxFractionDigits: 4 })}
                   </span>
                 )}
+                {result.log_price_span !== undefined && (
+                  <span>
+                    <strong>ln(Pmax/Pmin):</strong>{" "}
+                    {formatDecimalForDisplay(result.log_price_span, { maxFractionDigits: 4 })}
+                  </span>
+                )}
               </div>
             )}
 

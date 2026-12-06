@@ -301,6 +301,7 @@ export interface ObservedDemandResponse {
   max_leverage?: string;
   max_cooks_distance?: string;
   influential_observation_ids?: string[];
+  log_price_span?: string;
   degrees_of_freedom?: number;
   uncertainty_method?: string;
   residuals?: string[];

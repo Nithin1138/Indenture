@@ -4,48 +4,48 @@
 - **Candidate Name:** Isunuri Veera Nithin
 - **Institution & Roll Identifier:** VIT-AP University | 23BCE20064
 - **GitHub Repository Link:** https://github.com/Nithin1138/Indenture
-- **Target Commit Hash:** `d00aae65ba198c657067b63a3b5779e326ba4628` *(frozen code SHA; final docs commit on `main` has zero code diff)*
+- **Target Commit Hash:** `ce36aa62c8f9a5b4689c19ca4d26f6bdc5da8ceb` *(frozen code SHA; final docs commit on `main` has zero code diff)*
 
 ## 1. Problem Definition
 
-Bond pricing fails quietly when conventions—day counts (`ACT/ACT ICMA`, `ACT/ACT ISDA`, `30/360 US`, `30E/360`), unadjusted accrual versus adjusted payment dates, stubs, and settlement lags—are guessed or evaluated in `float64`. Those errors corrupt prices, yields, demand curves, and clearing levels. **Indenture** enforces strict contract parsing, exact `Decimal` pricing, rounding interval proofs, tamper-evident receipts, and convention-sensitivity experiments for fixed-rate bullet and zero-coupon bonds.
+Bond pricing fails quietly when conventions—day counts (`ACT/ACT ICMA`, `ACT/ACT ISDA`, `30/360 US`, `30E/360`), unadjusted accrual versus adjusted payment dates, stubs, and settlement lags—are guessed or evaluated in `float64`. Those errors corrupt prices, yields, demand curves, and clearing levels. **Indenture** enforces strict contract parsing, exact `Decimal` pricing, interval proofs, tamper-evident receipts, and convention-sensitivity experiments for fixed-rate bullet and zero-coupon bonds.
 
 ## 2. Solution Approach with usecase
 
 **Analyst Workflow:**
-1. Submit term sheets and quotes; schemas tokenize JSON numbers into `Decimal` and hash an immutable contract fingerprint.
-2. Day-count and calendar registries build schedules honoring `discount_date_basis` with $O(1)$ month-span schedule-limit guarding.
-3. Quotes pass an `ACCEPT`/`WARN`/`REJECT` trust gate before pricing, solving, `1 bp`-normalized `dv01_per_100` risk, and Adaptive Rounding Stability Certificates (`ARSC`, forward periodic interval bounds preventing tick-midpoint ambiguity).
-4. Separate pipelines model observed elasticity (Student-$t$, HC3 robust SEs, SplitMix64 `B=1000` bootstrap CIs, Cook's-$D$) vs. order-book clearing (Hamilton lot allocation), keeping synthetic runs isolated (`H4` confirmed `PARTIALLY_SUPPORTED`: clean recovery `<=0.04%`, noisy narrow OLS `114.93%` inverted & whale stress `7.34%`).
+1. Parse term sheets and quotes; tokenize JSON numbers strictly into `Decimal` and hash an immutable contract fingerprint.
+2. Day-count and calendar registries build schedules honoring `discount_date_basis` with $O(1)$ month-span limit guarding.
+3. Quotes pass an `ACCEPT`/`WARN`/`REJECT` trust gate before pricing, YTM solving, `1 bp`-normalized `dv01_per_100`, and Adaptive Rounding Stability Certificates (`ARSC`).
+4. Observed elasticity (Student-$t$, HC3 robust SEs, SplitMix64 `B=1000` bootstrap, Cook's-$D$, `log_price_span` dispersion/zero-crossing CI gates) and order-book clearing remain strictly separated; `H4` is `PARTIALLY_SUPPORTED` (`<=0.04%` clean vs. flagged `114.93%` noisy narrow OLS & `7.34%` whale stress).
 5. Deterministic SHA-256 receipts enable offline replay.
 
-**Decision Trade-off & Rationale:** Python with trapped `Decimal` was chosen over binary floats and Java verbosity for native base-10 rounding and rational verification; inputs reject floats, missing conventions, and ambiguous ties rather than guessing.
+**Decision Trade-off & Rationale:** Python `3.12+` was chosen over binary `float64` and JVM `BigDecimal` because JDK `BigDecimal` lacks stdlib arbitrary-precision `ln`/`exp` and trapped `Inexact`/`Overflow` flags for real-exponent discounting and outward intervals, whereas Python unifies stdlib `fractions.Fraction`, trapped base-10 `Decimal`, `Hypothesis`, and dev-only `QuantLib` inside one `uv.lock` runtime; inputs reject floats and ambiguous ties rather than guessing.
 
 ## 3. User Interface Design wherever applicable
 
-Indenture ships an offline CLI (`validate`, `price`, `replay`, `verify`, `batch` `--lean --ndjson-out --chunk-size`, `benchmark`, `demand`, `research run`, `evaluate`) and a local 8-route Next.js workbench (`/workspace/{pricing,demand,verify,batch,research,docs}`) over FastAPI (`/api/v1/*`, raw JSON transport, stale-edit cancellation, safe CSV export). Failures omit receipts; `Dockerfile` runs only the Python engine (`--no-dev`).
+Indenture ships an offline CLI (`validate`, `price`, `replay`, `verify`, `batch` `--lean --ndjson-out --chunk-size`, `benchmark` `--include-api-matrix`, `demand`, `research run`, `evaluate`) and a local 8-route Next.js workbench (`/workspace/{pricing,demand,verify,batch,research,docs}`) over FastAPI (`/api/v1/*`, lossless `requestRawJson`, stale-edit cancellation, CSV escaping). Failures omit receipts; `Dockerfile` runs only the Python engine (`--no-dev`).
 
 ## 4. System Architecture & Technical Approach
 
-Four AST-verified acyclic layers (`QuantLib` AST-banned from `src/`) combine rational day counts, periodic discounting `(1 + y/m)^(-m * alpha_ICMA)`, outward interval escalation (`50..256` digits), and stepwise clearing in frozen dataclasses under `Decimal(prec=50, ROUND_HALF_EVEN)`. A safeguarded Newton-bisection solver handles negative yields (`1 + y/m > 0`). Canonical JSON (`_SAFE_ASCII_JSON_RE`) seals stage hashes; `spawn` pools isolate worker contexts, and disk-backed `DiskBackedItemIdIndex` bounds NDJSON host RSS to `O(chunk_size)`.
+Four AST-verified acyclic layers (`QuantLib` AST-banned from `src/`) implement explicit precision tiers: **`prec=50` `ROUND_HALF_EVEN` production kernel**; **escalating `50..256`-digit outward `DecimalInterval` ARSC forward bounds**; safeguarded Newton-bisection solver (`1 + y/m > 0`); and Hamilton lot allocation. Canonical JSON (`_SAFE_ASCII_JSON_RE`) seals hashes; `spawn` pools isolate workers; SQLite `DiskBackedItemIdIndex` bounds NDJSON RAM.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-Twelve invariants (`INV-01`–`INV-12`) enforce determinism, complete schedules (`<= 2,400` periods / `73,050` days), unique principal redemption, clean+accrued=dirty identity, yield monotonicity, sequential/pool batch parity with isolated item errors, cross-chunk uniqueness, and blocked replay on tampering/ties. Verification spans `QuantLib 1.44` differential suites (`180` day-count vectors; `520` diverse bonds vs. 120-digit oracle), Excel `94.63436162` & ISDA `30U/360` vectors, `ACT/ACT ICMA` properties, **scoped live mutation suite (`15/15` targeted mutants killed, not whole-codebase exhaustive)**, JSON depth `>64` DoS, symlink/`O_NOFOLLOW`, malformed UTF-8, and `+10^-60` ties (**`210` pytest / `86.63%` branch cov**, **`30` Vitest**, **`4/4` Playwright E2E**, `0` CVEs).
+Twelve invariants (`INV-01`–`INV-12`) enforce determinism, complete schedules (`<= 2,400` periods / `73,050` days), single redemption, clean+accrued=dirty identity, monotonicity, sequential/pool parity, cross-chunk uniqueness, and blocked replay. Independent precision tiers separate cleanly: **`QuantLib 1.44` + `120`-digit `Fraction`/Decimal oracle** (`180` DC vectors; `520` bonds `<= 1e-40` price/AI), **`500`-digit differential targets** (`<= 1e-28` YTM), and **`600`-digit ARSC ground truth** (`23` cases, `0` under-enclosures), plus Excel/ISDA vectors, **`15/15` scoped live mutants killed (not exhaustive)**, DoS depth `>64`, symlink/`O_NOFOLLOW`, UTF-8 checks, and `make verify-release` (`210` pytest / `86.50%` branch cov, `30` Vitest, `4/4` Playwright E2E, `0` CVEs).
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-Measured on `d00aae6` (`Darwin-27.2.0 arm64`, 10 CPUs, Python `3.12.13`, `uv.lock`; Docker `uid=999` Python `3.12.16`: `3.23s <= 180s`, `make run`: `2.25s`):
-- **Single-Bond (`5Y USD 30/360`):** P50 `1.593 ms` / P95 `1.653 ms` (`627.6 val/s`) with receipt; `0.781 ms` kernel-only (`1,280.0 val/s`); `2.304 ms` receipt+ARSC (`434.1 val/s`).
-- **Batch (`4` workers, `INV-11` PASS):** Startup `159.83 ms`, `N >= 250` break-even (`1.24x`); `10k` full `1,504.4 val/s` (`2.47x`); lean `10x`: `10k` (`5,247.6 val/s`, `2.70x`) to `100k` (`51.40s` seq / `1,945.5 val/s` vs. `18.78s` pool / `5,325.6 val/s`, `2.74x`). NDJSON streaming holds flat `57.7–59.8 MiB` RSS across `2k–30k` bonds.
-- **Multi-Worker API (`Uvicorn` TCP, `0%` errors, `128/128` concurrent byte-equal):** `w=1` `467.5 req/s`, `w=4` `1,528.1 req/s` (`c=32`, `38.82 ms` P99), `w=8` `2,051.0 req/s` (`c=64`); `1,600` sustained reqs `1,428.0 req/s` (`+32 KiB` RSS); invalid `422` `12,122 req/s`, stale `422` `5,507 req/s`.
-- **Convention Sensitivity:** Swaps hit `76.00 bps` error, `0.060224` `NIAD`, and `1.8025`/100 stub delta.
+Measured on `ce36aa6`/`d00aae6` (`Darwin-arm64`, 10 CPUs, Python `3.12.13`; `make run`: `2.33s`; clean `--no-dev` Docker `uid=999` Python `3.12.16`: `3.15s <= 180s`):
+- **Single-Bond (`5Y USD 30/360`):** P50 `1.593 ms` (`627.6 val/s`) with receipt; `0.781 ms` kernel-only (`1,280.0 val/s`); `2.304 ms` receipt+ARSC.
+- **Batch & Streaming (`INV-11` PASS):** Break-even `N >= 250` (`159.83 ms` startup); `10k` full `1,504.4 val/s` (`2.47x`); `100k` lean `5,325.6 val/s` (`18.78s` vs. `51.40s`, `2.74x`). `/usr/bin/time -l` NDJSON RSS holds flat across `50x` scale: **`56.61 MiB` (`2k`) -> `57.11 MiB` (`10k`) -> `57.94 MiB` (`30k`) -> `59.16 MiB` (`100k`, `248.62 MiB` input)** vs. **`199.42 MiB` (`10k` JSON)**.
+- **Multi-Worker API (`Uvicorn` TCP, `0%` errs, `128/128` byte-equal):** `w=1` `467.5`, `w=4` `1,528.1` (`38.82 ms` P99), `w=8` `2,051.0 req/s`; `1,600` sustained `1,428.0 req/s` (`+32 KiB` RSS); stale `422` `5,507 req/s`, invalid `422` `12,122 req/s`.
+- **Sensitivity:** Swaps reach `76.00 bps` error and `1.8025`/100 stub delta.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-Release 1 trades breadth (excluding FRNs, callables, curves, live feeds, asymmetric signatures) and ~2.9x receipt overhead for auditability. Top `cProfile` hotspots are `canonical_json_encode` (`15.60%`), `decimals.py:<genexpr>` (`6.86%`), and `Decimal.exp` (`6.41%`). Monolithic `10k`-receipt sweeps peak at `1,331,984 KiB` RSS; `--lean --ndjson-out` bounds RAM via `DiskBackedItemIdIndex`; `ACT/ACT ICMA` discounting scales empirically as $\Theta(P^2)$ up to `3.03s` at $P=2,400$.
+Release 1 omits FRNs, callables, curves, live feeds, and asymmetric signatures, paying ~2.9x receipt overhead for auditability. Top `cProfile` hotspots: `canonical_json_encode` (`15.60%`), `decimals.py:<genexpr>` (`6.86%`), `Decimal.exp` (`6.41%`). Monolithic `10k`-receipt batching hits `1,331,984 KiB` RSS (`--lean --ndjson-out` avoids this via `1 MiB` SQLite cache); `ACT/ACT ICMA` discounting scales empirically as $\Theta(P^2)$ up to `3.03s` at $P=2,400$.
 
 ## 8. AI Assistance Audit Log (Mandatory)
 
-- **AI Tools & Models:** Google Antigravity IDE multi-agent system (Google Gemini LLMs and coding/verification subagents), plus OpenAI ChatGPT external audits.
-- **Independent Catches & Fixes:** (1) Differential review caught `ACT_ACT_ICMA` using `n_i + w_i` instead of `m * alpha_ICMA`; (2) `spawn` failed pickling `MappingProxyType`, fixed via `_SerializedWorkItem`; (3) audits caught unnormalized `dv01_per_100`, UI float coercion, masked batch-benchmark keys, NDJSON `seen_ids=None` bypassing cross-chunk uniqueness (fixed via `DiskBackedItemIdIndex`), and unary `-term` ambient Decimal context leak in Student-$t$ inversion (fixed via explicit `ctx.minus`).
+- **AI Tools & Models:** Google Antigravity IDE multi-agent system (Google Gemini LLMs and subagents) plus OpenAI ChatGPT external audits.
+- **Independent Catches & Fixes:** (1) `ACT_ACT_ICMA` formula bug (`n_i + w_i` vs `m * alpha_ICMA`); (2) `MappingProxyType` spawn pickling failure; (3) unnormalized `dv01_per_100`; (4) UI float coercion; (5) masked batch-benchmark payload mismatch; (6) NDJSON `seen_ids=None` fixed via `DiskBackedItemIdIndex`; (7) unary `-term` ambient Decimal context leak in Student-$t$ inversion; (8) Uvicorn `daemon=True` child-worker spawn crash caught via live matrix run.

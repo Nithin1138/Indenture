@@ -13,6 +13,16 @@ To avoid verifying Indenture solely against self-authored functions, [`tests/dif
 2. **Independent 120-Digit First-Principles Analytical & `Fraction` Oracle:** Separately derived exact rational day counts and 120-digit direct-$\tau_i$ compounding series (`1e-40` prices & accrued interest, `1e-24` duration, `1e-22` convexity & central DV01, `1e-12` YTM solver round-trip).
 3. **External Published Vectors (`tests/golden/test_day_count_vectors.py`, `tests/golden/test_bond_pricing_vectors.py`):** ISDA 2006 §4.16(f)/(g) day-count edge cases, ICMA Rule 251 examples, and Microsoft Excel `PRICE(2008-02-15, 2017-11-15, 5.75%, 6.5%, 100, 2, 0) = 94.63436162`.
 
+### Explicit Four-Tier Precision Separation (`50` vs. `50..256` vs. `120` vs. `500` vs. `600` Digits)
+
+| Tier | Component / File | Precision Mode | Purpose & Tolerance Boundary |
+|---|---|---|---|
+| **Production Kernel** | `src/indenture/{pricing,risk,demand}/` | `decimal.Decimal(prec=50, ROUND_HALF_EVEN)` | Live valuation, safeguarded YTM (`1e-18` step / `1e-24` residual), `1 bp`-normalized FD risk (`h=1e-4`), and demand OLS inference |
+| **ARSC Interval Ladder** | `src/indenture/pricing/arsc.py` | Escalating `prec=(50, 80, 120, 180, 256)` | Outward-rounded `DecimalInterval` verification of forward yield-to-price tick rounding (`ROUNDING_UNRESOLVED` -> `INV-12` replay block) |
+| **QuantLib & Analytical Suite** | `tests/differential/test_quantlib_reference_suite.py` | `QuantLib 1.44` (`IEEE-754 float64`) + `120`-digit `Fraction`/Decimal | Independent C++ parity (`1e-13..1e-9`) & high-precision direct-$\tau_i$ checks across `520` bonds (`<= 1e-40` prices/AI, `<= 1e-24` dur, `<= 1e-22` conv/DV01, `<= 1e-12` YTM) |
+| **Deep Multi-Convention Oracle** | `tests/differential/test_independent_reference.py` | `fractions.Fraction` + `Context(prec=500)` | Separate multi-convention schedules & quantized target inversion (`<= 1e-32` prices, `<= 1e-28` YTM vs. quantized target) |
+| **ARSC Boundary Ground Truth** | `src/indenture/research/arsc_study.py` | `Context(prec=600)` | Ground-truth enclosure audit proving zero under-enclosures across `23` interior and `+10^-60` midpoint tie-break bonds (`H3`) |
+
 ---
 
 ## 2. Case Counts & Convention Matrix (`180` Day Counts + `520` Diverse Bonds)

@@ -190,7 +190,7 @@
 4. **Q:** Why is `DEFAULT_PARALLEL_THRESHOLD = 250`?  
    **A:** Spawn pool startup is measured at `161.00 ms` (`BENCHMARK_RESULTS.md`); below ~250 items sequential outperforms IPC overhead (`100 items -> 0.70x`), crossing break-even cleanly at `N=250` (`1.26x`).
 5. **Q:** How does `DiskBackedItemIdIndex` guarantee bounded RAM across arbitrarily large NDJSON streams?  
-   **A:** Keeps only `_pending` ($\le \text{chunk\_size}$) IDs in heap RAM and flushes into an unlogged SQLite `WITHOUT ROWID` table capped at `PRAGMA cache_size = -1024` (~1 MiB); measured kernel peak RSS stays `~58–60 MiB` from `N=2,000` (`5 MiB`) to `N=30,000` (`75 MiB`).
+   **A:** Keeps only `_pending` ($\le \text{chunk\_size}$) IDs in heap RAM and flushes into an unlogged SQLite `WITHOUT ROWID` table capped at `PRAGMA cache_size = -1024` (~1 MiB); measured kernel peak RSS stays `56.61–59.16 MiB` (`57,968–60,576 KiB`) from `N=2,000` (`4.97 MiB`) all the way to `MAX_BATCH_ITEMS = 100,000` (`248.62 MiB`), vs. `199.42 MiB` on just `10,000` collected JSON records.
 6. **Q:** What happens if the process crashes midway during CLI file write (`--out`)?  
    **A:** `_open_safe_output_writer` uses `os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW` on a PID-scoped temp file, unlinking on exception and atomically invoking `os.replace` only on complete success.
 7. **Q:** What happens if `--out` or `--manifest` points to a symlink?  

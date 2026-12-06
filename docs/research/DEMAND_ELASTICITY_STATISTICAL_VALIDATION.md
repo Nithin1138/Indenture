@@ -22,7 +22,7 @@ For gated log-log OLS ($\text{df} = n - 2$, eligibility gate $n \ge 5$, distinct
 2. **Heteroscedasticity-Robust HC3 Standard Errors (`elasticity_se_hc3`, `ci_95_lower_hc3_student_t`, `ci_95_upper_hc3_student_t`):** Implements MacKinnon–White / Long–Ervin HC3 jackknife-scaled variance $\frac{1}{S_{xx}^2}\sum_{i=1}^n (x_i - \bar{x})^2 \frac{\hat{e}_i^2}{(1 - h_i)^2}$ paired with $t_{0.975, n-2}$, suppressing HC3 with a typed warning if any $1 - h_i \le 10^{-24}$.
 3. **Deterministic Pairs Bootstrap (`ci_95_lower_bootstrap`, `ci_95_upper_bootstrap`):** Draws $B = 1{,}000$ seeded resamples (`seed=20261205`) of $(x_i, z_i)$ pairs in pure `Decimal`, discarding collinear draws ($S_{xx}^* \le 10^{-24}$) and requiring $\ge 200$ surviving draws.
 4. **Outlier & High-Leverage Diagnostics (`leverages`, `cooks_distances`, `influential_observation_ids`):** Flags high leverage ($h_i > 4/n$) and high Cook's Distance ($D_i > 4/n$ moderate warning; $D_i > 1$ severe `INFLUENTIAL_OBSERVATION_DETECTED` warning).
-5. **Sample-Size Warnings:** Emits `SMALL_SAMPLE_OLS_WARNING` whenever $n < 15$, noting wide Student-$t$ bounds and low statistical power. Zero/negative values never receive arbitrary $+1$ log offsets.
+5. **Sample-Size & Identification Signal Warnings:** Emits `SMALL_SAMPLE_OLS_WARNING` whenever $n < 15$, `NARROW_PRICE_DISPERSION_WARNING` whenever $\text{log\_price\_span} = \ln(P_{\max}/P_{\min}) < 0.05$ (`S_xx` denominator instability), and `UNIDENTIFIED_ELASTICITY_SIGN_WARNING` whenever the 95% Student-$t$ or HC3 confidence interval spans zero (`ci_lower <= 0 <= ci_upper`), flagging sign-flip susceptibility directly on the API/CLI/UI payload. Zero/negative values never receive arbitrary $+1$ log offsets.
 
 ---
 

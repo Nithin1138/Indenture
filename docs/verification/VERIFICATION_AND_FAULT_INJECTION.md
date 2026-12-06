@@ -90,5 +90,32 @@ Direct code inspection and isolated script verification confirm:
 
 - [`INDEPENDENT_FINANCIAL_VALIDATION.md`](INDEPENDENT_FINANCIAL_VALIDATION.md) — `QuantLib 1.44` + independent 120-digit `Fraction`/Decimal reference cross-check across `180` day-count vectors and `520` diverse bonds (`480` bullets + `40` ZCBs).
 - [`ACT_ACT_ICMA_VERIFICATION.md`](ACT_ACT_ICMA_VERIFICATION.md) — Deep property & edge-case suite (`tests/property/test_act_act_icma_properties.py`) covering regular, short/long initial & final stubs, `EOM` + leap years, and `QuantLib` `ISMA` alignment.
-- [`STREAMING_MEMORY_VALIDATION.md`](STREAMING_MEMORY_VALIDATION.md) — Kernel peak RSS measurements (`N=2,000..30,000`), within-chunk and cross-chunk duplicate `item_id` enforcement, error isolation, and atomic NDJSON stream parity.
+- [`STREAMING_MEMORY_VALIDATION.md`](STREAMING_MEMORY_VALIDATION.md) — Kernel peak RSS measurements (`N=2,000..100,000`), within-chunk and cross-chunk duplicate `item_id` enforcement, error isolation, and atomic NDJSON stream parity.
 - [`AI_DEVELOPMENT_TRANSPARENCY.md`](AI_DEVELOPMENT_TRANSPARENCY.md) — Complete engineering ledger of AI-assisted development, caught failure modes, and deterministic verification gates.
+- **Independent Differential References (`120`-, `500`-, and `600`-Digit Tiers):**
+  - `QuantLib 1.44` (`float64`) + **120-digit** `Fraction`/Decimal analytical oracle in [`test_quantlib_reference_suite.py`](../../tests/differential/test_quantlib_reference_suite.py) (`180` day-count vectors + `520` bonds; prices/AI `<= 1e-40` vs. oracle, `<= 1e-11` vs. QuantLib).
+  - **500-digit** independent schedule & quantized target oracle in [`test_independent_reference.py`](../../tests/differential/test_independent_reference.py) (`<= 1e-32` prices, `<= 1e-28` solver).
+  - **600-digit** ARSC boundary ground truth in [`arsc_study.py`](../../src/indenture/research/arsc_study.py) (`zero_under_enclosures=True` vs. escalating `50..256`-digit `DecimalInterval` certificates).
+
+---
+
+## 7. Complete Independent Reproducibility Runbook
+
+External reviewers can reproduce every backend, frontend, QuantLib differential, E2E, streaming, benchmark, and container claim deterministically from the pinned lockfiles:
+
+```bash
+# 1. Full one-command release suite (Python tests w/ QuantLib + frontend + Playwright E2E + evaluate + Docker)
+make verify-release
+
+# 2. Standalone QuantLib + 120/500-digit differential & ACT/ACT ICMA property suites
+uv sync --locked --all-groups --no-editable
+uv run --locked --no-editable pytest -v tests/differential tests/property/test_act_act_icma_properties.py
+
+# 3. Clean runtime Docker container verification (--no-dev excludes QuantLib & Node.js)
+docker build --no-cache -t indenture:local .
+docker run --rm indenture:local
+
+# 4. Research + 100k batch scaling + multi-worker HTTP API scaling matrix
+uv run --locked --no-editable indenture research run --out-dir experiments/output
+uv run --locked --no-editable indenture benchmark --profile standard --include-100k --include-api-matrix --workers 4 --out-dir experiments/output
+```

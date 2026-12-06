@@ -1,6 +1,6 @@
 # Streaming Memory & Process-Level Peak RSS Validation
 
-> **Status:** Executed & Measured (`macOS-27.2.1-arm64-arm-64bit`, Python `3.12.13`, `/usr/bin/time -l` kernel `maximum resident set size`)
+> **Status:** Executed & Measured (`macOS-27.2.0-arm64`, Python `3.12.13`, `/usr/bin/time -l` kernel `maximum resident set size`)
 
 ---
 
@@ -16,23 +16,23 @@ Indenture separates its batch output and deduplication modes explicitly so calle
 
 ---
 
-## 2. Independent Process-Level Peak RSS Measurements (`/usr/bin/time -l`)
+## 2. Independent Process-Level Peak RSS Measurements Up to `100,000` Records (`/usr/bin/time -l`)
 
-Measured on fresh isolated subprocesses running `.venv/bin/indenture batch --input-format ndjson --mode SEQUENTIAL --chunk-size 250 --lean`:
+Measured on fresh isolated subprocesses running `.venv/bin/indenture batch --manifest <file> --input-format ndjson --mode SEQUENTIAL --chunk-size 250 --lean`:
 
 | Workload | `N` | Input Size | Output Size | Exit Code | Wall Time (ms) | Kernel Peak RSS (`KiB` / `MiB`) | Behavior Verified |
 |---|---:|---:|---:|---:|---:|---:|---|
-| Streaming (`--ndjson-out`) | `2,000` | `5.00 MiB` | `0.72 MiB` | `0` | `1,721.1` | `61,232 KiB` (`59.80 MiB`) | Baseline stream floor |
-| Streaming (`--ndjson-out`) | `10,000` | `24.99 MiB` | `3.61 MiB` | `0` | `5,850.8` | `59,056 KiB` (`57.67 MiB`) | `5x` input, `0` RSS growth |
-| Streaming (`--ndjson-out`) | `30,000` | `74.98 MiB` | `10.84 MiB` | `0` | `17,320.5` | `60,080 KiB` (`58.67 MiB`) | `15x` input, flat RSS (`~58.7 MiB`) |
-| Stream + Isolated Errors | `10,000` | `~25 MiB` | `~3.6 MiB` | `2` | `6,030.1` | `59,280 KiB` | `9,996` succeeded, `4` failed cleanly |
-| Stream + Last-Item Dup ID | `10,000` | `~25 MiB` | *not written* | `1` | `5,904.5` | `59,184 KiB` | Duplicate `MEM-000000` caught; `--out` absent |
-| Collected JSON (no `--ndjson-out`) | `10,000` | `24.99 MiB` | collected | `0` | `6,002.7` | `202,624 KiB` (`197.88 MiB`) | `3.43x` higher RSS due to $O(N)$ buffering |
+| Streaming (`--ndjson-out`) | `2,000` | `4.97 MiB` | `0.72 MiB` | `0` | `2,481.1` | `57,968 KiB` (`56.61 MiB`) | Baseline stream floor |
+| Streaming (`--ndjson-out`) | `10,000` | `24.86 MiB` | `3.59 MiB` | `0` | `11,929.8` | `58,480 KiB` (`57.11 MiB`) | `5x` input, `+0.50 MiB` RSS |
+| Streaming (`--ndjson-out`) | `30,000` | `74.59 MiB` | `10.80 MiB` | `0` | `35,582.0` | `59,328 KiB` (`57.94 MiB`) | `15x` input, `+1.33 MiB` RSS |
+| Streaming (`--ndjson-out`) | **`100,000`** | **`248.62 MiB`** | **`36.04 MiB`** | **`0`** | **`118,573.0`** | **`60,576 KiB` (`59.16 MiB`)** | **`50x` (`MAX_BATCH_ITEMS`), only `+2.55 MiB` total RSS growth (`<= 60 MiB`)** |
+| Stream + Last-Item Dup (`100k`) | `100,000` | `248.62 MiB` | *not written* | `1` | `117,680.1` | `60,496 KiB` (`59.08 MiB`) | Duplicate `MEM-000000` caught across 400 chunks; `--out` absent |
+| Collected JSON (no `--ndjson-out`) | `10,000` | `24.86 MiB` | collected | `0` | `11,949.2` | `204,208 KiB` (`199.42 MiB`) | `3.49x` higher RSS at `10k` due to $O(N)$ buffering |
 
 ---
 
 ## 3. Functional Guarantees Preserved Under Streaming
 
-- **Within-Chunk & Cross-Chunk Duplicate Rejection:** Verified in CLI subprocess benchmarks (`N=10,000` failing at index `9,999`) and automated regression tests (`tests/integration/test_ndjson_and_schedule_guards.py`) for within-chunk, adjacent-chunk, first-position, final-position, and first-to-final spanning duplicates.
+- **Within-Chunk & Cross-Chunk Duplicate Rejection:** Verified up to the hard `MAX_BATCH_ITEMS = 100,000` ceiling (duplicate at index `99,999` across `400` chunks fails cleanly with `rc=1` and zero output file leakage) plus automated tests ([test_ndjson_and_schedule_guards.py](../../tests/integration/test_ndjson_and_schedule_guards.py)) for within-chunk, adjacent-chunk, first-position, final-position, and first-to-final spanning duplicates.
 - **No Misleading Summary or Partial File:** Atomic temporary-file staging (`_open_safe_output_writer`) guarantees zero output file creation on failure; stdout mode terminates with `batch_error` (`exit=1`) and never emits `batch_summary`.
 - **Error Isolation & Determinism:** Malformed items (`exit=2`) produce isolated item errors while remaining valid items succeed identically across `SEQUENTIAL` and `PROCESS_POOL` execution (`INV-11`).

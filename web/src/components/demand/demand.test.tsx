@@ -55,6 +55,13 @@ describe("Phase 5 Demand Intelligence", () => {
               residual_standard_error: "0.0002",
               ci_95_lower_normal: "-2.5010",
               ci_95_upper_normal: "-2.4986",
+              ci_95_lower_student_t: "-2.5016",
+              ci_95_upper_student_t: "-2.4980",
+              ci_95_lower_hc3_student_t: "-2.5019",
+              ci_95_upper_hc3_student_t: "-2.4977",
+              ci_95_lower_bootstrap: "-2.5015",
+              ci_95_upper_bootstrap: "-2.4981",
+              max_cooks_distance: "0.4120",
               degrees_of_freedom: 3,
               warnings: [],
               caveats: ["Observational regression cannot establish causality."],
@@ -77,6 +84,9 @@ describe("Phase 5 Demand Intelligence", () => {
     });
 
     expect(screen.getByText("-2.499801")).toBeInTheDocument();
+    expect(screen.getByText(/95% Student-t CI/i)).toBeInTheDocument();
+    expect(screen.getByText(/95% HC3-t CI/i)).toBeInTheDocument();
+    expect(screen.getByText(/Max Cook's D/i)).toBeInTheDocument();
     expect(screen.getByText(/Synthetic Data Notice/i)).toBeInTheDocument();
     expect(screen.getByRole("graphics-document")).toBeInTheDocument();
 

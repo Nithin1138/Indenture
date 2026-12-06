@@ -561,6 +561,20 @@ def compile_schedule(
 
     step_months = 12 // freq
     eom = contract.schedule.end_of_month
+    span_months = (contract.maturity_date.year * 12 + contract.maturity_date.month) - (
+        contract.accrual_start_date.year * 12 + contract.accrual_start_date.month
+    )
+    if span_months > (MAX_SCHEDULE_PERIODS + 3) * step_months:
+        raise IndentureError(
+            [
+                ErrorDetail(
+                    code=ErrorCode.INVALID_SCHEDULE_STUB,
+                    field_path="maturity_date",
+                    message=(f"Schedule exceeds maximum supported {MAX_SCHEDULE_PERIODS} periods."),
+                    remediation="Reduce bond tenor or coupon frequency to <= 2400 periods.",
+                )
+            ]
+        )
 
     if contract.schedule.generation_direction == GenerationDirection.BACKWARD:
         unadjusted, reg_dates, has_initial_stub = _generate_backward_unadjusted(

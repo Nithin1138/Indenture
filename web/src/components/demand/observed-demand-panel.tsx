@@ -348,6 +348,52 @@ export function ObservedDemandPanel() {
 
             {result.ci_95_lower_normal !== undefined && result.ci_95_upper_normal !== undefined && (
               <div className="rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs tabular-nums-mono flex flex-wrap gap-x-6 gap-y-1">
+                {result.ci_95_lower_student_t !== undefined &&
+                  result.ci_95_upper_student_t !== undefined && (
+                    <span>
+                      <strong>95% Student-t CI (df={result.degrees_of_freedom}):</strong> [
+                      {formatDecimalForDisplay(result.ci_95_lower_student_t, {
+                        maxFractionDigits: 4,
+                      })}
+                      ,{" "}
+                      {formatDecimalForDisplay(result.ci_95_upper_student_t, {
+                        maxFractionDigits: 4,
+                      })}
+                      ]
+                    </span>
+                  )}
+                {result.ci_95_lower_hc3_student_t !== undefined &&
+                  result.ci_95_lower_hc3_student_t !== null &&
+                  result.ci_95_upper_hc3_student_t !== undefined &&
+                  result.ci_95_upper_hc3_student_t !== null && (
+                    <span>
+                      <strong>95% HC3-t CI:</strong> [
+                      {formatDecimalForDisplay(result.ci_95_lower_hc3_student_t, {
+                        maxFractionDigits: 4,
+                      })}
+                      ,{" "}
+                      {formatDecimalForDisplay(result.ci_95_upper_hc3_student_t, {
+                        maxFractionDigits: 4,
+                      })}
+                      ]
+                    </span>
+                  )}
+                {result.ci_95_lower_bootstrap !== undefined &&
+                  result.ci_95_lower_bootstrap !== null &&
+                  result.ci_95_upper_bootstrap !== undefined &&
+                  result.ci_95_upper_bootstrap !== null && (
+                    <span>
+                      <strong>95% Bootstrap CI:</strong> [
+                      {formatDecimalForDisplay(result.ci_95_lower_bootstrap, {
+                        maxFractionDigits: 4,
+                      })}
+                      ,{" "}
+                      {formatDecimalForDisplay(result.ci_95_upper_bootstrap, {
+                        maxFractionDigits: 4,
+                      })}
+                      ]
+                    </span>
+                  )}
                 <span>
                   <strong>95% Normal CI:</strong> [
                   {formatDecimalForDisplay(result.ci_95_lower_normal, { maxFractionDigits: 4 })},{" "}
@@ -359,9 +405,12 @@ export function ObservedDemandPanel() {
                     maxFractionDigits: 6,
                   })}
                 </span>
-                <span>
-                  <strong>Degrees of Freedom:</strong> {result.degrees_of_freedom}
-                </span>
+                {result.max_cooks_distance !== undefined && (
+                  <span>
+                    <strong>Max Cook&apos;s D:</strong>{" "}
+                    {formatDecimalForDisplay(result.max_cooks_distance, { maxFractionDigits: 4 })}
+                  </span>
+                )}
               </div>
             )}
 

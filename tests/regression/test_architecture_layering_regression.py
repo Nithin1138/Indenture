@@ -182,6 +182,15 @@ def test_core_packages_contain_no_float_literals(repo_root: Path) -> None:
         for py_file in pkg_dir.rglob("*.py"):
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
             for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        assert alias.name.split(".")[0].lower() != "quantlib", (
+                            f"QuantLib must remain test-only; forbidden import in {py_file}"
+                        )
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    assert node.module.split(".")[0].lower() != "quantlib", (
+                        f"QuantLib must remain test-only; forbidden import in {py_file}"
+                    )
                 if isinstance(node, ast.Constant) and isinstance(node.value, float):
                     raise AssertionError(f"Binary float literal {node.value!r} in {py_file}")
                 if isinstance(node, ast.Call) and (

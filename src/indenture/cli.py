@@ -1412,6 +1412,43 @@ def _handle_demand_observed(args: argparse.Namespace) -> int:
                 "r_squared": canonical_output_decimal_str(ols_res.r_squared),
                 "ci_95_lower_normal": canonical_output_decimal_str(ols_res.ci_95_lower_normal),
                 "ci_95_upper_normal": canonical_output_decimal_str(ols_res.ci_95_upper_normal),
+                "student_t_critical_95": canonical_output_decimal_str(
+                    ols_res.student_t_critical_95
+                ),
+                "ci_95_lower_student_t": canonical_output_decimal_str(
+                    ols_res.ci_95_lower_student_t
+                ),
+                "ci_95_upper_student_t": canonical_output_decimal_str(
+                    ols_res.ci_95_upper_student_t
+                ),
+                "elasticity_se_hc3": (
+                    canonical_output_decimal_str(ols_res.elasticity_se_hc3)
+                    if ols_res.elasticity_se_hc3 is not None
+                    else None
+                ),
+                "ci_95_lower_hc3_student_t": (
+                    canonical_output_decimal_str(ols_res.ci_95_lower_hc3_student_t)
+                    if ols_res.ci_95_lower_hc3_student_t is not None
+                    else None
+                ),
+                "ci_95_upper_hc3_student_t": (
+                    canonical_output_decimal_str(ols_res.ci_95_upper_hc3_student_t)
+                    if ols_res.ci_95_upper_hc3_student_t is not None
+                    else None
+                ),
+                "ci_95_lower_bootstrap": (
+                    canonical_output_decimal_str(ols_res.ci_95_lower_bootstrap)
+                    if ols_res.ci_95_lower_bootstrap is not None
+                    else None
+                ),
+                "ci_95_upper_bootstrap": (
+                    canonical_output_decimal_str(ols_res.ci_95_upper_bootstrap)
+                    if ols_res.ci_95_upper_bootstrap is not None
+                    else None
+                ),
+                "max_cooks_distance": canonical_output_decimal_str(ols_res.max_cooks_distance),
+                "influential_observation_ids": list(ols_res.influential_observation_ids),
+                "warnings": list(ols_res.warnings),
                 "caveats": list(ols_res.caveats),
             }
         if out_path_str is not None:

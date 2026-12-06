@@ -398,3 +398,75 @@ def test_log_log_ols_recovery_gates_aggregation_and_diagnostics() -> None:
         _CHECK_CTX.subtract(ols80.estimated_elasticity, Decimal("-6.5"))
     ) <= Decimal("1E-50")
     assert pair80.signed_elasticity < Decimal("0")
+
+
+@pytest.mark.demand
+def test_log_log_ols_student_t_hc3_bootstrap_and_influence_diagnostics() -> None:
+    """Verify Student-t CI, HC3 robust SE, pairs bootstrap CI, and Cook's D diagnostics."""
+    # 1. Small-sample n=5 (df=3): Student-t critical quantile (~3.182446) strictly exceeds 1.96
+    small_ds = generate_isoelastic_observed_demand(
+        instrument_id="PB-STAT-1",
+        seed=99,
+        true_scale_a="100000",
+        true_elasticity="-3.0",
+        prices=["96", "98", "100", "102", "104"],
+        noise_log_amplitude="0.03",
+    )
+    assert small_ds.observed_manifest is not None
+    ols_small = estimate_log_log_elasticity(small_ds.observed_manifest)
+    assert ols_small.degrees_of_freedom == 3
+    assert _CHECK_CTX.abs(
+        _CHECK_CTX.subtract(ols_small.student_t_critical_95, Decimal("3.1824463053"))
+    ) < Decimal("1E-8")
+    assert any("SMALL_SAMPLE_OLS_WARNING" in w for w in ols_small.warnings)
+    assert (ols_small.ci_95_upper_student_t - ols_small.ci_95_lower_student_t) > (
+        ols_small.ci_95_upper_normal - ols_small.ci_95_lower_normal
+    )
+    assert ols_small.elasticity_se_hc3 is not None
+    assert ols_small.ci_95_lower_hc3_student_t is not None
+    assert ols_small.ci_95_upper_hc3_student_t is not None
+    assert ols_small.ci_95_lower_bootstrap is not None
+    assert ols_small.ci_95_upper_bootstrap is not None
+    assert ols_small.bootstrap_valid_draws >= 900
+    assert ols_small == estimate_log_log_elasticity(small_ds.observed_manifest)
+
+    # 2. Sample n >= 15 suppresses SMALL_SAMPLE_OLS_WARNING and detects high-Cook's-D outlier
+    large_prices = [str(90 + i) for i in range(15)]
+    large_ds = generate_isoelastic_observed_demand(
+        instrument_id="PB-STAT-OUTLIER",
+        seed=101,
+        true_scale_a="1000000",
+        true_elasticity="-2.5",
+        prices=large_prices,
+        noise_log_amplitude="0.01",
+    )
+    assert large_ds.observed_manifest is not None
+    ols_clean_large = estimate_log_log_elasticity(large_ds.observed_manifest)
+    assert not any("SMALL_SAMPLE_OLS_WARNING" in w for w in ols_clean_large.warnings)
+    assert ols_clean_large.max_cooks_distance < Decimal("1")
+
+    # Inject a single extreme outlier at high leverage edge point (index 14, quantity * 10)
+    obs_mod = list(large_ds.observed_manifest.observations)
+    outlier = obs_mod[-1]
+    obs_mod[-1] = ObservedDataPoint(
+        "OUTLIER-14",
+        outlier.observed_at,
+        outlier.price,
+        outlier.quantity * Decimal("10"),
+        outlier.observation_type,
+    )
+    outlier_manifest = ObservedDemandManifest(
+        schema_version="1.0",
+        instrument_id="PB-STAT-OUTLIER",
+        estimation_mode=DemandEstimationMode.OBSERVED_PRICE_QUANTITY,
+        data_provenance=DataProvenance.SYNTHETIC_EXPERIMENT,
+        price_basis=PriceBasis.DIRTY_PRICE,
+        quantity_unit="FACE_AMOUNT",
+        observations=tuple(obs_mod),
+    )
+    ols_out = estimate_log_log_elasticity(outlier_manifest)
+    assert ols_out.max_cooks_distance > Decimal("1")
+    assert "OUTLIER-14" in ols_out.influential_observation_ids
+    assert any("INFLUENTIAL_OBSERVATION_DETECTED" in w for w in ols_out.warnings)
+    assert ols_out.elasticity_se_hc3 is not None
+    assert ols_out.elasticity_se_hc3 != ols_out.elasticity_standard_error

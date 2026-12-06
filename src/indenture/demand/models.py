@@ -749,6 +749,20 @@ class LogLogRegressionResult:
     caveats: tuple[str, ...]
     decimal_policy: DecimalPolicy
     arithmetic_flags: tuple[str, ...]
+    student_t_critical_95: Decimal = Decimal("0")
+    ci_95_lower_student_t: Decimal = Decimal("0")
+    ci_95_upper_student_t: Decimal = Decimal("0")
+    elasticity_se_hc3: Decimal | None = None
+    ci_95_lower_hc3_student_t: Decimal | None = None
+    ci_95_upper_hc3_student_t: Decimal | None = None
+    ci_95_lower_bootstrap: Decimal | None = None
+    ci_95_upper_bootstrap: Decimal | None = None
+    bootstrap_valid_draws: int = 0
+    leverages: tuple[Decimal, ...] = ()
+    cooks_distances: tuple[Decimal, ...] = ()
+    max_leverage: Decimal = Decimal("0")
+    max_cooks_distance: Decimal = Decimal("0")
+    influential_observation_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -289,6 +289,18 @@ export interface ObservedDemandResponse {
   elasticity_standard_error?: string;
   ci_95_lower_normal?: string;
   ci_95_upper_normal?: string;
+  student_t_critical_95?: string;
+  ci_95_lower_student_t?: string;
+  ci_95_upper_student_t?: string;
+  elasticity_se_hc3?: string | null;
+  ci_95_lower_hc3_student_t?: string | null;
+  ci_95_upper_hc3_student_t?: string | null;
+  ci_95_lower_bootstrap?: string | null;
+  ci_95_upper_bootstrap?: string | null;
+  bootstrap_valid_draws?: number;
+  max_leverage?: string;
+  max_cooks_distance?: string;
+  influential_observation_ids?: string[];
   degrees_of_freedom?: number;
   uncertainty_method?: string;
   residuals?: string[];

@@ -150,3 +150,32 @@ def test_api_concurrency_benchmark_measures_load_rejects_and_server_resources() 
     assert "## 5. Concurrent HTTP API Service Benchmarks" in md
     assert "DiskBackedItemIdIndex" in md
     assert "O(chunk_size)" in md
+
+
+@pytest.mark.benchmark
+def test_multi_worker_matrix_efficiency_and_ps_parser() -> None:
+    """Verify multi-worker matrix coordinates, ps CPU-time parser, and efficiency formula."""
+    from decimal import Decimal
+
+    from indenture.benchmark import WORKER_CONCURRENCY_MATRIX, compute_scaling_efficiency
+    from indenture.benchmark.api_matrix import _parse_ps_cputime_ms
+
+    assert WORKER_CONCURRENCY_MATRIX == (
+        (1, 1),
+        (1, 8),
+        (1, 32),
+        (2, 1),
+        (2, 8),
+        (2, 32),
+        (4, 1),
+        (4, 8),
+        (4, 32),
+        (4, 64),
+        (8, 8),
+        (8, 32),
+        (8, 64),
+    )
+    assert _parse_ps_cputime_ms("0:04.25") == 4250
+    assert _parse_ps_cputime_ms("1:02:03.50") == 3723500
+    eff = compute_scaling_efficiency(Decimal("1200"), 4, Decimal("400"))
+    assert eff == Decimal("0.75")

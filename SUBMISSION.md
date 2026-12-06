@@ -4,7 +4,7 @@
 - **Candidate Name:** Isunuri Veera Nithin
 - **Institution & Roll Identifier:** VIT-AP University | 23BCE20064
 - **GitHub Repository Link:** https://github.com/Nithin1138/Indenture
-- **Target Commit Hash:** `d4f8933a4ee790ff893ff56cc2b2e59548750f69` *(code frozen; checkout `main` `HEAD` for final docs with 0 code diff vs. `ce36aa6`/`d4f8933`)*
+- **Target Commit Hash:** `8c4aadb3c1e5ca202b6cc0ef86c00f5e6052332e` *(frozen runtime SHA, `CI #47616285214`/`Security #47616285179` green; grade `main` `HEAD` for this doc sync, 0 code diff)*
 
 ## 1. Problem Definition
 
@@ -23,7 +23,7 @@ Bond pricing fails quietly when conventions—day counts (`ACT/ACT ICMA`, `ACT/A
 
 ## 3. User Interface Design wherever applicable
 
-Indenture provides an offline CLI (`validate`, `price`, `replay`, `verify`, `batch` `--lean --ndjson-out --chunk-size`, `benchmark` `--include-api-matrix`, `demand`, `research run`, `evaluate`) and a local 8-route Next.js workbench (`/workspace/{pricing,demand,verify,batch,research,docs}`) over FastAPI (`/api/v1/*`, raw JSON boundaries, stale-edit cancellation, CSV escaping). Failures omit receipts; `Dockerfile` runs only the Python engine (`--no-dev`).
+Indenture provides an offline CLI (`validate`, `price`, `replay`, `verify`, `batch` `--lean --ndjson-out --chunk-size`, `benchmark` `--include-api-matrix`, `demand`, `research run`, `evaluate`) and a local 8-route Next.js workbench (`/workspace/{pricing,demand,verify,batch,research,docs}`) over FastAPI (`make web` runs both; raw JSON boundaries, stale-edit cancellation, CSV escaping). Failures omit receipts; `Dockerfile` runs Python only (`--no-dev`).
 
 ## 4. System Architecture & Technical Approach
 

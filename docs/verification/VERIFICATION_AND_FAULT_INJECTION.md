@@ -81,5 +81,14 @@ Every named invariant defined in `docs/product/PRD.md` Section 14.2 maps directl
 Direct code inspection and isolated script verification confirm:
 - **DV01 Normalization (`risk/metrics.py`):** Central finite difference `(P(y - h) - P(y + h)) / 2 * (0.0001 / h)` scales consistently to 1 basis point across arbitrary positive bumps ($h \in [10^{-6}, 10^{-2}]$) with $O(h^2)$ convergence toward $-P'(y) \cdot 10^{-4}$ (`1.061e-5` at $h=10^{-2}$, `1.060e-7` at $10^{-3}$, `1.060e-9` at $10^{-4}$, `1.060e-11` at $10^{-5}$, `1.060e-13` at $10^{-6}$).
 - **ARSC Precision Behavior (`pricing/arsc.py`):** Re-encloses the **forward periodic yield-to-price** expression (solver loop excluded) via outward-rounded `DecimalInterval` evaluation over `precision_ladder=(50, 80, 120, 180, 256)`, short-circuiting early at `prec=50` on interior bonds with zero under-enclosures vs. 600-digit references (`zero_under_enclosures=True`) and returning `ROUNDING_UNRESOLVED` (`INV-12`-blocked replay) on tick-midpoint straddles.
-- **Schedule-Period Limits (`compiler/` & `schedule/compiler.py`):** Hard ceiling enforces `<= 73,050` days (`200` years) and `MAX_SCHEDULE_PERIODS = 2,400` post-stub periods (`2,400` monthly periods accepted; `2,401` rejected with `IndentureError`).
+- **Schedule-Period Limits (`compiler/` & `schedule/compiler.py`):** Hard ceiling enforces `<= 73,050` days (`200` years) and `MAX_SCHEDULE_PERIODS = 2,400` post-stub periods (`2,400` monthly periods accepted; `2,401` rejected with `IndentureError`, with an $O(1)$ pre-generation month-span guard in `schedule/compiler.py`).
 - **`ACT_ACT_ICMA` Complexity (`pricing/kernel.py` & `day_count/implementations.py`):** Because cumulative valuation evaluates `ActualActualICMA.fraction(settlement_date, u_k)` from scratch over `full_reference_grid` for each flow $k=1 \dots P$ (summing $k$ `Fraction` slices and hashing $P$-length `grid` tuples in `@lru_cache`), `ACT_ACT_ICMA` valuation scales empirically as **$\Theta(P^2)$** (`0.59 ms` at $P=20$, `8.98 ms` at $P=120$, `187.82 ms` at $P=600$, `762.11 ms` at $P=1200$, `3034.17 ms` at $P=2400$ monthly periods).
+
+---
+
+## 6. Companion Independent Validation Reports
+
+- [`INDEPENDENT_FINANCIAL_VALIDATION.md`](INDEPENDENT_FINANCIAL_VALIDATION.md) — `QuantLib 1.44` + independent 120-digit `Fraction`/Decimal reference cross-check across `180` day-count vectors and `520` diverse bonds (`480` bullets + `40` ZCBs).
+- [`ACT_ACT_ICMA_VERIFICATION.md`](ACT_ACT_ICMA_VERIFICATION.md) — Deep property & edge-case suite (`tests/property/test_act_act_icma_properties.py`) covering regular, short/long initial & final stubs, `EOM` + leap years, and `QuantLib` `ISMA` alignment.
+- [`STREAMING_MEMORY_VALIDATION.md`](STREAMING_MEMORY_VALIDATION.md) — Kernel peak RSS measurements (`N=2,000..30,000`), within-chunk and cross-chunk duplicate `item_id` enforcement, error isolation, and atomic NDJSON stream parity.
+- [`AI_DEVELOPMENT_TRANSPARENCY.md`](AI_DEVELOPMENT_TRANSPARENCY.md) — Complete engineering ledger of AI-assisted development, caught failure modes, and deterministic verification gates.

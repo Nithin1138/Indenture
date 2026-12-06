@@ -12,7 +12,7 @@
 |---|---|---|---|
 | `H1` | **SUPPORTED** | irregular_median_dirty_error=0.099419, regular_median_dirty_error=0.016362, max_dirty_price_error_bps=76.00 | 18 structurally inconsistent perturbations and 19 identity NO_OP perturbations were excluded from evaluated error medians. |
 | `H2` | **SUPPORTED** | single_factor_median_niad=0.003246, factorial_median_niad=0.025175, held_out_median_niad=0.005824, max_clearing_price_delta=0.8336 | 4/73 active evaluated runs showed step-absorbed NIAD=0; 19 identity NO_OP runs were excluded. |
-| `H3` | **SUPPORTED** | zero_under_enclosures=True, interior_early_exit_rate=100.00%, prec28_mismatches=1, prec50_mismatches=1, median_runtime_ratio_vs_fixed256=0.61x | Covers forward periodic yield-to-price path only; solver loop excluded. |
+| `H3` | **SUPPORTED** | zero_under_enclosures=True, interior_early_exit_rate=100.00%, prec28_mismatches=1, prec50_mismatches=1, median_runtime_ratio_vs_fixed256=0.59x | Covers forward periodic yield-to-price path only; solver loop excluded. |
 | `H4` | **PARTIALLY_SUPPORTED** | clean_isoelastic_rel_err=0.000000, noisy_narrow_rel_err=1.1493 (sign_inverted), concentrated_stress_rel_diff=0.0734 | Clean recovery succeeds on unconfounded wide-support synthetic books (<=0.04% error), whereas noisy narrow OLS fails sharply (114.93% error, positive slope inversion) and whale-concentrated books exceed 5% error (7.34% step-arc distortion); empirical causal identification remains bounded by endogeneity. |
 | `H5` | **SUPPORTED** | oracle_ok=True, leap_isda_vs_365f_detected=True, arsc_zero_under_enclosures=True, ablations_detected=5/5 (dev_scenarios=5). | Naive non-leap single-year ACT/ACT ISDA checks allow ACT/365F substitution (181/365) to survive unless cross-year leap vectors are explicitly tested. |
 
@@ -34,7 +34,7 @@
 - **Interior Early Exit Rate (`prec=50`):** `100.00%`
 - **Boundary Unresolved Midpoints Detected:** `1`
 - **Fixed-Precision Tick Mismatches:** `prec=28` -> `1`, `prec=50` -> `1`
-- **Median Wall-Clock Runtime Ratio (`ARSC / fixed prec=256`):** `0.61x`
+- **Median Wall-Clock Runtime Ratio (`ARSC / fixed prec=256`):** `0.59x`
 
 ## 4. Synthetic Demand Estimator Recovery (`RQ4`)
 

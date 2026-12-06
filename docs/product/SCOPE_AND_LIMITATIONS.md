@@ -29,7 +29,7 @@
 
 ### Explicitly Out of Scope (Deferred / Non-Goals)
 
-- **Release 1.1 Candidates:** Discount-curve pricing with log-linear interpolation, fixed-rate amortizing bonds, ex-coupon rules after validated specification, additional day-count conventions (`30E_360_ISDA`, `ACT_365L`, `ACT_ACT_AFB`), and automated mutation-testing tooling (e.g., `mutmut`). The local FastAPI + Next.js/TypeScript web workbench is implemented and verified (`Web Phases 0–9`) strictly as a thin UI/HTTP adapter over the preserved Release 1 engine.
+- **Release 1.1 Candidates:** Discount-curve pricing with log-linear interpolation (deliberately retained out of scope in Release 1 so yield-based pricing semantics remain unmixed and independently verified), fixed-rate amortizing bonds, ex-coupon rules after validated specification, additional day-count conventions (`30E_360_ISDA`, `ACT_365L`, `ACT_ACT_AFB`), and automated mutation-testing tooling (e.g., `mutmut`). The local FastAPI + Next.js/TypeScript web workbench is implemented and verified (`Web Phases 0–9`) strictly as a thin UI/HTTP adapter over the preserved Release 1 engine.
 - **Future / Non-Goals:** Floating-rate notes, callable/putable bonds or embedded options, inflation-linked bonds, multi-currency FX curves, live market-data terminals/broker APIs, multi-tenant auth, and microservices/Kafka/Kubernetes infrastructure.
 
 ### Runtime & Dependency Freeze
@@ -37,7 +37,7 @@
 - **Python compatibility:** `>=3.12,<3.15` in `pyproject.toml`, with Python `3.12` pinned as the deterministic baseline in `.python-version` and `Dockerfile`.
 - **Container pinning:** `Dockerfile` pins both `python:3.12-slim-bookworm` (`@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64`) and `ghcr.io/astral-sh/uv:0.11.13` (`@sha256:841c8e6fe30a8b07b4478d12d0c608cba6de66102d29d65d1cc423af86051563`) and passes clean-container `make docker-test` as non-root `uid=999(indenture)`.
 - **Packaging:** `uv` + `hatchling` + committed `uv.lock`.
-- **Runtime dependency minimalism:** Financial math uses Python's standard library `decimal` module; runtime package dependencies in `pyproject.toml` are strictly limited to `pydantic>=2.10,<3.0`, `fastapi>=0.115,<1.0`, and `uvicorn>=0.34,<1.0`. Dev/test dependencies (`pytest`, `pytest-cov`, `hypothesis`, `httpx`, `ruff`, `mypy`, `pip-audit`, `twine`) remain isolated in `[dependency-groups].dev`. Optional test-only differential libraries (e.g., QuantLib) require platform/license/mapping verification before adoption and must never enter runtime dependencies.
+- **Runtime dependency minimalism:** Financial math uses Python's standard library `decimal` module; runtime package dependencies in `pyproject.toml` are strictly limited to `pydantic>=2.10,<3.0`, `fastapi>=0.115,<1.0`, and `uvicorn>=0.34,<1.0`. Dev/test dependencies (`pytest`, `pytest-cov`, `hypothesis`, `httpx`, `QuantLib>=1.44,<2.0` [BSD-3-Clause], `ruff`, `mypy`, `pip-audit`, `twine`) remain strictly isolated in `[dependency-groups].dev` (`--no-dev` excludes `QuantLib` from the runtime Docker image and `src/indenture/` forbids importing it via AST regression checks).
 
 ---
 

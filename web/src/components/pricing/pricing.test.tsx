@@ -1,6 +1,6 @@
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import BondPricingWorkspacePage from "@/app/workspace/pricing/page";
@@ -427,9 +427,9 @@ describe("Phase 4 & Phase A Bond Pricing Workflow", () => {
         `${scenario.label} left stale receipt downloadable`
       ).not.toBeInTheDocument();
       expect(screen.queryByText("Valuation Ready")).not.toBeInTheDocument();
+      cleanup();
       window.sessionStorage.clear();
       vi.restoreAllMocks();
-      document.body.innerHTML = "";
     }
   });
 
